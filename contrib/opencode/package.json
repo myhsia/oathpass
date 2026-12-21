@@ -1,0 +1,28 @@
+{
+  "name": "oathpass-opencode-hpc",
+  "version": "0.1.0",
+  "description": "OpenCode sidebar panel: live HPC occupancy and jobs via the oathpass master connection",
+  "type": "module",
+  "exports": {
+    ".": "./server.ts",
+    "./tui": "./tui.tsx"
+  },
+  "files": [
+    "server.ts",
+    "tui.tsx",
+    "shared.mjs",
+    "test.mjs",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
+  }
+}

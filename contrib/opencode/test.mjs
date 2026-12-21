@@ -1,0 +1,202 @@
+// Offline tests for shared.mjs.  Run with the bundled Bun when node is absent:
+//   BUN_BE_BUN=1 opencode contrib/opencode/test.mjs
+import assert from "node:assert/strict"
+import {
+  BACKOFF_MS, BAR_CELLS, POLL_MS, SQUEUE_FORMAT,
+  capacityCommand, choosePartition, compressNodes, formatCost, formatElapsed,
+  formatLimit, knownPartitions, loginShell, panelPaths, parseConfig, parseDefaults,
+  parseElapsed, parseNodeCpus, parsePartitionList, parseSelection, parseSqueue,
+  rateFor, safePartition, shellQuote, splitBar, squeueCommand, scontrolCommand, summarize,
+} from "./shared.mjs"
+
+let passed = 0
+function check(name, fn) {
+  fn()
+  passed += 1
+  console.log(`  ok   ${name}`)
+}
+
+check("constants", () => {
+  assert.equal(POLL_MS, 40_000)
+  assert.equal(BAR_CELLS, 8)
+  assert.deepEqual(BACKOFF_MS, [300_000, 900_000, 1_800_000])
+  assert.ok(!SQUEUE_FORMAT.includes("."), "squeue format must use minimum widths, never truncation")
+  assert.ok(SQUEUE_FORMAT.includes("%20j"))
+})
+
+check("panelPaths", () => {
+  const p = panelPaths("/home/u")
+  assert.equal(p.config, "/home/u/.config/oathpass/config.json")
+  assert.equal(p.cache, "/home/u/.cache/opencode/hpc-usage.json")
+})
+
+check("parseConfig: default campus first, flag order otherwise", () => {
+  const cfg = parseConfig({
+    oathpass: {
+      default: "Yungu",
+      profiles: {
+        Yunqi: { host: "172.16.78.132", user: "xiamingyu" },
+        Yungu: { host: "10.28.1.66", user: "xiamingyu" },
+      },
+    },
+  })
+  assert.equal(cfg.defaultCampus, "Yungu")
+  assert.deepEqual(cfg.campuses.map((c) => c.name), ["Yungu", "Yunqi"])
+})
+
+check("parseConfig: legacy flat config is one campus", () => {
+  const cfg = parseConfig({ oathpass: { host: "h", user: "u" } })
+  assert.deepEqual(cfg.campuses, [{ name: "default", host: "h", user: "u" }])
+  assert.equal(cfg.defaultCampus, "default")
+})
+
+check("selection / defaults", () => {
+  assert.deepEqual(parseSelection('{"Yunqi":"douwj"}'), { Yunqi: "douwj" })
+  assert.deepEqual(parseSelection("not json"), {})
+  assert.deepEqual(parseDefaults('{"Yunqi":"douwj","Yungu":"test"}'), { Yunqi: "douwj", Yungu: "test" })
+  assert.deepEqual(parseDefaults("douwj\n"), { "*": "douwj" })
+  assert.deepEqual(parseDefaults(""), {})
+})
+
+check("partitions and rates", () => {
+  const rates = {
+    profiles: {
+      Yunqi: { partitions: { douwj: { rate: 0 }, test: { rate: null } } },
+      Yungu: { partitions: { douwj: { rate: 0 } } },
+    },
+  }
+  assert.deepEqual(knownPartitions(rates, "Yunqi"), ["douwj", "test"])
+  assert.equal(rateFor(rates, "Yunqi", "douwj"), 0)
+  assert.equal(rateFor(rates, "Yunqi", "test"), null)
+  assert.equal(rateFor(rates, "Yungu", "test"), null)
+  assert.equal(choosePartition("Yunqi", rates, {}, {}), "douwj")
+  assert.equal(choosePartition("Yunqi", rates, { Yunqi: "test" }, { Yunqi: "douwj" }), "test")
+  assert.equal(choosePartition("Yunqi", rates, {}, { "*": "test" }), "test")
+})
+
+check("shell quoting and login shell", () => {
+  assert.equal(shellQuote("a b"), "'a b'")
+  assert.equal(shellQuote("it's"), "'it'\\''s'")
+  assert.equal(loginShell("echo 'x'"), "bash -lc 'echo '\\''x'\\'''")
+})
+
+check("commands pass through bash -lc and validate the partition", () => {
+  const sq = squeueCommand("douwj")
+  assert.ok(sq.startsWith("bash -lc 'squeue -p douwj -t RUNNING,PENDING -h -o \""))
+  assert.ok(sq.includes(SQUEUE_FORMAT))
+  assert.ok(scontrolCommand().startsWith("bash -lc 'scontrol show partition -o'"))
+  assert.ok(capacityCommand("test-intel").includes('sinfo -p test-intel -h -N -o "%c"'))
+  assert.throws(() => safePartition("a; rm -rf ~"))
+  assert.throws(() => squeueCommand("a' b"))
+})
+
+check("parseElapsed / formatElapsed / formatLimit", () => {
+  assert.equal(parseElapsed("10:50:13"), 10 * 3600 + 50 * 60 + 13)
+  assert.equal(parseElapsed("4-09:18:05"), 4 * 86400 + 9 * 3600 + 18 * 60 + 5)
+  assert.equal(parseElapsed("UNLIMITED"), null)
+  assert.equal(parseElapsed(""), null)
+  assert.equal(formatElapsed(10 * 3600 + 50 * 60), "10h50m")
+  assert.equal(formatElapsed(4 * 86400 + 9 * 3600), "4d09h")
+  assert.equal(formatElapsed(2 * 60 + 42), "2m")
+  assert.equal(formatElapsed(42), "42s")
+  assert.equal(formatLimit(null), "UNLIMITED")
+  assert.equal(formatLimit(4 * 3600), "4h00m")
+})
+
+check("parseSqueue", () => {
+  const sample = [
+    "    15840873|anfeng    |douwj         |           MATLAB_Job|  RUNNING|  4-09:18:05|  UNLIMITED|   1|     1|     10G|  normal|douwj     |douwj01|None|2026-12-17T17:15:34",
+    "    16110430_1|hanjiayue |douwj         |   F_01_A10_W40|  RUNNING|    10:50:13|  UNLIMITED|   1|    16|     16G|    huge|douwj     |douwj03,03|None|2026-12-21T15:43:26",
+    "    16036993_30|shaoyiran |douwj         |  x565_5k_A0B|  RUNNING|        5:39|    8:00:00|   1|     8|      8G|  normal|douwj     |douwj03|None|2026-12-22T02:28:00",
+    "    99999999|xiaoming  |test          | long_name_with_|_pipe|  PENDING|       0:00|   1:00:00|   1|     8|       8G|  normal|acct      |(null)|Priority|N/A",
+  ].join("\n")
+  const rows = parseSqueue(sample)
+  assert.equal(rows.length, 4)
+  assert.equal(rows[0].user, "anfeng")
+  assert.equal(rows[0].name, "MATLAB_Job")
+  assert.equal(rows[0].elapsed, "4-09:18:05")
+  assert.equal(rows[0].limit, "UNLIMITED")
+  assert.equal(rows[0].cores, 1)
+  assert.equal(rows[0].qos, "normal")
+  assert.equal(rows[0].nodelist, "douwj01")
+  assert.equal(rows[0].reason, "")
+  assert.equal(rows[1].jobid, "16110430_1")
+  assert.equal(rows[1].cores, 16)
+  assert.equal(rows[1].qos, "huge")
+  assert.equal(rows[3].state, "PENDING")
+  assert.equal(rows[3].name, "long_name_with_|_pipe")
+  assert.equal(rows[3].nodelist, "")
+  assert.equal(rows[3].reason, "Priority")
+  assert.equal(rows[3].start, "N/A")
+})
+
+check("parsePartitionList / parseNodeCpus", () => {
+  const partition = "PartitionName=douwj AllowGroups=douwenjie,hpc AllowQos=normal,huge TotalCPUs=640 State=UP PartitionName=test AllowGroups=hpc"
+  assert.deepEqual(parsePartitionList(partition), ["douwj", "test"])
+  assert.deepEqual(parseNodeCpus("64\n64\n64\n64\n64\n"), { capacity: 320, nodes: 5 })
+  assert.deepEqual(parseNodeCpus(""), { capacity: 0, nodes: 0 })
+})
+
+check("compressNodes", () => {
+  assert.equal(compressNodes(["douwj01", "douwj02", "douwj03", "douwj05"]), "douwj01–03,douwj05")
+  assert.equal(compressNodes(["douwj03"]), "douwj03")
+  assert.equal(compressNodes(["douwj10", "douwj09", "douwj01"]), "douwj01,douwj09–10")
+  assert.equal(compressNodes([]), "")
+})
+
+check("summarize: occupancy, grouping, pending, cost", () => {
+  const rows = [
+    { user: "hanjiayue", name: "F_01_A10_W40", state: "RUNNING", elapsed: "10:50:13", limit: "UNLIMITED", cores: 16, qos: "huge", nodelist: "douwj03" },
+    { user: "hanjiayue", name: "F_01_A10_W40", state: "RUNNING", elapsed: "10:50:13", limit: "UNLIMITED", cores: 16, qos: "huge", nodelist: "douwj04" },
+    { user: "anfeng", name: "MATLAB_Job", state: "RUNNING", elapsed: "4-09:18:05", limit: "UNLIMITED", cores: 1, qos: "normal", nodelist: "douwj01" },
+    { user: "xiamingyu", name: "run.sh", state: "PENDING", elapsed: "0:00", limit: "4:00:00", cores: 64, qos: "huge", nodelist: "", reason: "Priority" },
+  ]
+  const free = summarize(rows, 320, 0, 1000)
+  assert.equal(free.runningCount, 3)
+  assert.equal(free.runningCores, 33)
+  assert.equal(free.pendingCount, 1)
+  assert.equal(free.pendingCores, 64)
+  assert.equal(free.percent, 10) // 33/320
+  assert.equal(free.groups.length, 2)
+  const hj = free.groups.find((g) => g.user === "hanjiayue")
+  assert.equal(hj.count, 2)
+  assert.equal(hj.cores, 32)
+  assert.equal(hj.qos, "huge")
+  assert.equal(hj.limit, "UNLIMITED")
+  assert.equal(hj.elapsed, "10h50m")
+  assert.equal(hj.nodes, "douwj03–04")
+  assert.equal(hj.cost, 0)
+  assert.equal(free.cost, 0)
+  assert.equal(free.groups[0].cores >= free.groups[1].cores, true)
+  assert.equal(free.pendingGroups.length, 1)
+  assert.equal(free.pendingGroups[0].user, "xiamingyu")
+  assert.equal(free.pendingGroups[0].reason, "Priority")
+  assert.equal(free.pendingGroups[0].limit, "4h00m")
+
+  // priced: 16 cores, 10:50:13 -> 11 billed hours each
+  const priced = summarize(rows.slice(0, 2), 320, 0.02, 1000)
+  const g = priced.groups[0]
+  assert.equal(g.cost, 2 * (16 * 0.02 * 11))
+  assert.equal(Number(priced.cost.toFixed(2)), Number(g.cost.toFixed(2)))
+
+  // unpriced partition
+  const unknown = summarize(rows, 320, null, 1000)
+  assert.equal(unknown.cost, null)
+  assert.equal(unknown.groups[0].cost, null)
+
+  // unknown capacity
+  const noCap = summarize(rows, null, 0, 1000)
+  assert.equal(noCap.percent, null)
+})
+
+check("splitBar and formatCost", () => {
+  assert.deepEqual(splitBar(97), { filled: "███████", empty: "░" })
+  assert.deepEqual(splitBar(100), { filled: "████████", empty: "" })
+  assert.deepEqual(splitBar(0), { filled: "", empty: "░░░░░░░░" })
+  assert.deepEqual(splitBar(null), { filled: "", empty: "░░░░░░░░" })
+  assert.equal(formatCost(0), "¥0.00")
+  assert.equal(formatCost(null), "unknown")
+  assert.equal(formatCost(1.5), "¥1.50")
+})
+
+console.log(`\n${passed} checks passed`)

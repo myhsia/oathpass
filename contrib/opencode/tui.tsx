@@ -1,0 +1,340 @@
+// TUI half of the HPC sidebar panel.
+//
+// Adds an "HPC" section to the session sidebar (slot: sidebar.content).  It
+// reads the snapshot the server half writes (~/.cache/opencode/hpc-usage.json)
+// every two seconds — no ssh, no OTP from the TUI — and renders, per campus,
+// the chosen partition's occupancy bar and the running/queued jobs.  The
+// partition is chosen with a dialog and remembered in the TUI's own storage
+// and in ~/.cache/opencode/hpc-selection.json, which the server half polls.
+
+import { Plugin, usePlugin } from "@opencode/plugin/tui"
+import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { readFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { dirname } from "node:path"
+import { formatCost, panelPaths, parseSelection, splitBar } from "./shared.mjs"
+
+const paths = panelPaths(homedir())
+
+type CampusSnapshot = {
+  name: string
+  status: "ok" | "disconnected"
+  error: string | null
+  partition: string | null
+  partitions: string[]
+  capacity: number | null
+  rate: number | null
+  runningCount: number
+  runningCores: number
+  pendingCount: number
+  pendingCores: number
+  percent: number | null
+  cost: number | null
+  groups: Array<{
+    user: string
+    name: string
+    count: number
+    cores: number
+    qos: string
+    limit: string
+    elapsed: string
+    nodes: string
+    cost: number | null
+  }>
+  pendingGroups: Array<{
+    user: string
+    name: string
+    count: number
+    cores: number
+    qos: string
+    limit: string
+    reason: string
+  }>
+  lastOkAt: number | null
+  lastPollAt: number | null
+}
+
+function readSnapshot(): { updatedAt: number; campuses: Record<string, CampusSnapshot> } | null {
+  try {
+    const value = JSON.parse(readFileSync(paths.cache, "utf8"))
+    return value && typeof value === "object" ? value : null
+  } catch {
+    return null
+  }
+}
+
+async function writeSelection(campus: string, partition: string): Promise<void> {
+  let current: Record<string, string> = {}
+  try {
+    current = parseSelection(await readFile(paths.selection, "utf8"))
+  } catch {
+    current = {}
+  }
+  await mkdir(dirname(paths.selection), { recursive: true })
+  const next = { ...current, [campus]: partition }
+  const temporary = `${paths.selection}.${process.pid}.tmp`
+  await writeFile(temporary, JSON.stringify(next) + "\n")
+  await rename(temporary, paths.selection)
+}
+
+async function touchRefresh(): Promise<void> {
+  await mkdir(dirname(paths.refresh), { recursive: true })
+  await writeFile(paths.refresh, String(Date.now()) + "\n")
+}
+
+function joinedUser(user: string, count: number): string {
+  return count > 1 ? `${user} ×${count}` : user
+}
+
+function groupLine(group: CampusSnapshot["groups"][number]): string {
+  const parts = [
+    joinedUser(group.user, group.count),
+    `${group.cores}c`,
+    group.qos,
+    group.name,
+    group.limit,
+    group.elapsed,
+    formatCost(group.cost),
+  ]
+  if (group.nodes) parts.push(group.nodes)
+  return parts.join("  ")
+}
+
+function pendingLine(group: CampusSnapshot["pendingGroups"][number]): string {
+  const parts = [
+    "pending",
+    joinedUser(group.user, group.count),
+    `${group.cores}c`,
+    group.qos,
+    group.name,
+    group.limit,
+  ]
+  if (group.reason) parts.push(group.reason)
+  return parts.join("  ")
+}
+
+function clockOf(ms: number | null): string {
+  if (!ms) return "never"
+  return new Date(ms).toTimeString().slice(0, 5)
+}
+
+export default Plugin.define({
+  id: "oathpass.hpc.tui",
+  setup(context) {
+    const [saved, setSaved] = context.storage.store("hpc.partitions", { initial: {} as Record<string, string> })
+    const [view, setView] = context.storage.store("hpc.view", {
+      initial: { open: true, collapsed: {} as Record<string, boolean> },
+    })
+
+    const applySelection = async (campus: string, partition: string): Promise<void> => {
+      await setSaved((draft: Record<string, string>) => {
+        draft[campus] = partition
+      })
+      await writeSelection(campus, partition)
+      await touchRefresh()
+    }
+
+    const choosePartition = async (campus: string): Promise<void> => {
+      const snapshot = readSnapshot()
+      const meta = snapshot?.campuses?.[campus]
+      const partitions = meta?.partitions ?? []
+      if (partitions.length === 0) {
+        context.ui.toast.show({ message: `No partitions known for ${campus} yet`, variant: "warning" })
+        return
+      }
+      const picked = (await context.ui.dialog.select({
+        title: `HPC partition — ${campus}`,
+        current: meta?.partition ?? undefined,
+        options: partitions.map((partition: string) => ({ title: partition, value: partition })),
+        search: (query: string, options: Array<{ title: string; value: string }>) =>
+          options.filter((option) => String(option.title).toLowerCase().includes(query.toLowerCase())),
+      })) as string | undefined
+      if (!picked) return
+      await applySelection(campus, picked)
+    }
+
+    context.keymap.layer(() => ({
+      mode: "global",
+      commands: [
+        {
+          id: "oathpass.hpc.partition",
+          title: "HPC: choose partition",
+          group: "HPC",
+          palette: true,
+          run: async () => {
+            const names = Object.keys(readSnapshot()?.campuses ?? {})
+            if (names.length === 0) {
+              context.ui.toast.show({ message: "No oathpass campus configured", variant: "warning" })
+              return
+            }
+            let campus = names[0]
+            if (names.length > 1) {
+              const picked = (await context.ui.dialog.select({
+                title: "HPC campus",
+                options: names.map((name) => ({ title: name, value: name })),
+              })) as string | undefined
+              if (!picked) return
+              campus = picked
+            }
+            await choosePartition(campus)
+          },
+        },
+        {
+          id: "oathpass.hpc.refresh",
+          title: "HPC: refresh usage",
+          group: "HPC",
+          palette: true,
+          run: async () => {
+            await touchRefresh()
+            context.ui.toast.show({ message: "HPC usage refresh requested", variant: "info" })
+          },
+        },
+      ],
+    }))
+
+    function HpcPanel(props: {
+      saved: () => Record<string, string>
+      applySelection: (campus: string, partition: string) => Promise<void>
+      choosePartition: (campus: string) => Promise<void>
+      view: () => { open: boolean; collapsed: Record<string, boolean> }
+      setView: (update: (draft: { open: boolean; collapsed: Record<string, boolean> }) => void) => Promise<void>
+    }) {
+      const ctx = usePlugin()
+      const theme = ctx.theme
+      const [snapshot, setSnapshot] = createSignal(readSnapshot())
+      const [clock, setClock] = createSignal(Date.now())
+
+      const timer = setInterval(() => {
+        setClock(Date.now())
+        const next = readSnapshot()
+        if (next && next.updatedAt !== snapshot()?.updatedAt) setSnapshot(next)
+        else if (!snapshot() && next) setSnapshot(next)
+      }, 2000)
+      onCleanup(() => clearInterval(timer))
+
+      onMount(() => {
+        const snap = readSnapshot()
+        if (!snap) return
+        for (const [campus, partition] of Object.entries(props.saved() ?? {})) {
+          const current = snap.campuses?.[campus]?.partition
+          if (partition && current && partition !== current) void props.applySelection(campus, partition)
+        }
+      })
+
+      const campuses = createMemo(() =>
+        Object.entries(snapshot()?.campuses ?? {}) as Array<[string, CampusSnapshot]>,
+      )
+
+      const toggleOpen = () => {
+        void props.setView((draft) => {
+          draft.open = !draft.open
+        })
+      }
+      const toggleCampus = (campus: string) => {
+        void props.setView((draft) => {
+          draft.collapsed = draft.collapsed ?? {}
+          draft.collapsed[campus] = !draft.collapsed[campus]
+        })
+      }
+
+      return (
+        <box flexDirection="column" gap={1} flexShrink={0}>
+          <box flexDirection="row" gap={1} onMouseDown={toggleOpen}>
+            <text fg={theme.text.base}>{props.view().open ? "▾" : "▸"}</text>
+            <text fg={theme.text.base}>HPC</text>
+          </box>
+
+          <Show when={props.view().open}>
+            <Show
+              when={campuses().length > 0}
+              fallback={<text fg={theme.text.muted}>no oathpass campuses configured</text>}
+            >
+              <For each={campuses()}>
+                {([name, meta]) => {
+                  const collapsed = () => props.view().collapsed?.[name] === true
+                  const bar = () => splitBar(meta.percent)
+                  const barColor = () => {
+                    if (meta.percent == null) return theme.text.muted
+                    if (meta.percent >= 90) return theme.text.feedback.error.base
+                    if (meta.percent >= 60) return theme.text.feedback.warning.base
+                    return theme.text.feedback.success.base
+                  }
+                  const since = () =>
+                    meta.lastPollAt ? Math.max(0, Math.round((clock() - meta.lastPollAt) / 1000)) : null
+                  return (
+                    <box flexDirection="column">
+                      <box flexDirection="row" gap={1}>
+                        <text fg={theme.text.base} onMouseDown={() => toggleCampus(name)}>
+                          {collapsed() ? "▸" : "▾"}
+                        </text>
+                        <text fg={theme.text.base} onMouseUp={() => void props.choosePartition(name)}>
+                          {`${name} · ${meta.partition ?? "?"} ▾`}
+                        </text>
+                        <box flexGrow={1} />
+                        <text fg={barColor()}>{meta.percent == null ? "?" : meta.percent}%</text>
+                        <text fg={barColor()}>{bar().filled}</text>
+                        <text fg={theme.text.muted}>{bar().empty}</text>
+                        <text fg={theme.text.muted}>
+                          {`${meta.runningCores}/${meta.capacity ?? "?"}`}
+                        </text>
+                      </box>
+
+                      <Show when={!collapsed()}>
+                        <box flexDirection="column" paddingLeft={2}>
+                          <Show when={meta.status !== "ok"}>
+                            <text fg={theme.text.feedback.warning.base}>
+                              {`disconnected${meta.error ? ` — ${meta.error}` : ""} · last snapshot ${clockOf(meta.lastOkAt)}`}
+                            </text>
+                          </Show>
+
+                          <For each={meta.groups ?? []}>
+                            {(group) => <text fg={theme.text.base}>{groupLine(group)}</text>}
+                          </For>
+                          <For each={meta.pendingGroups ?? []}>
+                            {(group) => <text fg={theme.text.muted}>{pendingLine(group)}</text>}
+                          </For>
+
+                          <Show when={(meta.runningCount ?? 0) === 0 && (meta.pendingCount ?? 0) === 0}>
+                            <text fg={theme.text.muted}>
+                              {`idle — 0/${meta.capacity ?? "?"} cores`}
+                            </text>
+                          </Show>
+
+                          <text fg={theme.text.muted}>
+                            {`cost  ${meta.runningCores}c × ${
+                              meta.rate == null
+                                ? "unknown rate"
+                                : meta.rate === 0
+                                  ? "free"
+                                  : `¥${meta.rate.toFixed(3)}/c-h`
+                            }  =  ${formatCost(meta.cost)}${
+                              meta.pendingCount > 0 ? `  ·  ${meta.pendingCount} queued` : ""
+                            }  ·  ${since() == null ? "" : `last poll ${since()}s ago`}`}
+                          </text>
+                        </box>
+                      </Show>
+                    </box>
+                  )
+                }}
+              </For>
+            </Show>
+          </Show>
+        </box>
+      )
+    }
+
+    return context.ui.slot({
+      append: "sidebar.content",
+      render: () => (
+        <HpcPanel
+          saved={saved}
+          applySelection={applySelection}
+          choosePartition={choosePartition}
+          view={view}
+          setView={setView}
+        />
+      ),
+    })
+  },
+})

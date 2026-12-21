@@ -148,6 +148,18 @@ the pricing that decides a partition live in the companion `hpc-job` wrapper,
 which drives `oathpass` for the connection. Keeping them apart is deliberate:
 the name says what this does.
 
+## OpenCode panel (optional)
+
+`contrib/opencode/` is an OpenCode V2 plugin (server + TUI part) that puts a live
+**HPC** section in the session sidebar: the chosen partition's occupancy bar, the
+running/queued jobs and their spent cost, per campus. It rides the oathpass
+master: one login (one OTP) per campus when the plugin starts, then a 40 s
+`squeue` poll on the same authenticated connection (`ssh -S <socket> -o
+BatchMode=yes`) — effectively no new logins, no further OTPs. A lost master is
+reopened only after a 5/15/30-minute backoff. See `contrib/opencode/README.md`
+for installation (one entry in `~/.config/opencode/opencode.json`) and tests
+(`BUN_BE_BUN=1 opencode contrib/opencode/test.mjs`). The C build is unaffected.
+
 ## What the guard is and is not
 
 `oathpass run` allows only `ls cat grep head tail wc stat file du df md5sum

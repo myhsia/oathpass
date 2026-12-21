@@ -14,6 +14,7 @@ dependencies. MIT.
 | `VERSION` | single source of truth, compiled in by the Makefile |
 | `.github/workflows/ci.yml` | build, selftest, CLI checks, install, on Ubuntu/macOS/Windows(MSYS2) |
 | `.github/workflows/release.yml` | on `v*` tags: verify the tag, build, publish |
+| `contrib/opencode/` | optional OpenCode V2 sidebar panel (TypeScript plugin over the master socket); not built by the C Makefile, `BUN_BE_BUN=1 opencode contrib/opencode/test.mjs` runs its offline tests |
 
 ## Build and test
 

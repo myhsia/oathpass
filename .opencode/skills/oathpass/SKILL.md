@@ -30,6 +30,15 @@ struct, so keys the tool does not model survive a rewrite — do not replace it 
 printing.  `tests/ci-check.sh` covers precedence, the two invariants, the legacy flat file and
 unknown-key survival.
 
+## OpenCode panel (`contrib/opencode/`)
+
+An optional consumer of the master socket, outside the C build: `server.ts` ensures
+each campus's master (`oathpass --profile NAME sockpath`) once and polls `squeue` on it
+every 40 s; `tui.tsx` draws the `sidebar.content` slot. Never add an ssh login to the
+poll path (no `oathpass` call per poll, no port probe): only `ssh -S ... -o BatchMode=yes`.
+Reconnects (the only action that spends an OTP) are backoff-gated. `shared.mjs` is pure
+and covered by `test.mjs`; run it with `BUN_BE_BUN=1 opencode contrib/opencode/test.mjs`.
+
 ## Before changing code
 
 - Read `src/oathpass.c`'s header comment: it states the model (single-use code,

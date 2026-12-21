@@ -1,0 +1,370 @@
+// Pure helpers shared by the server and TUI halves of the HPC panel plugin.
+//
+// Nothing here talks to OpenCode, the network or the filesystem beyond path
+// strings: every command is built as a string and every response is parsed from
+// text, so the whole layer is testable offline (see test.mjs).
+
+import { join } from "node:path"
+
+export const POLL_MS = 40_000
+export const BAR_CELLS = 8
+// Backoff before a reconnect that would spend an OTP: 5, 15, 30 minutes, capped.
+export const BACKOFF_MS = [5 * 60_000, 15 * 60_000, 30 * 60_000]
+
+// squeue field widths are minimum widths (no dot): a long job name is never cut.
+export const SQUEUE_FORMAT =
+  "%12i|%10u|%14P|%20j|%9T|%12M|%12l|%4D|%6C|%8m|%8q|%10a|%N|%R|%20S"
+
+export function panelPaths(home) {
+  return {
+    config: join(home, ".config/oathpass/config.json"),
+    rates: join(home, ".config/opencode/hpc-rates.json"),
+    defaults: join(home, ".config/opencode/hpc-default"),
+    cache: join(home, ".cache/opencode/hpc-usage.json"),
+    selection: join(home, ".cache/opencode/hpc-selection.json"),
+    refresh: join(home, ".cache/opencode/hpc-refresh"),
+  }
+}
+
+// ---------------------------------------------------------------- config files
+
+// The oathpass config: {default, profiles: {NAME: {host, user, ...}}}, or the
+// older flat {host, user, ...} which counts as one campus named "default".
+// The default campus comes first so the panel lists it first.
+export function parseConfig(config) {
+  const doc = config?.oathpass ?? config ?? {}
+  const profiles = doc.profiles && typeof doc.profiles === "object" ? doc.profiles : null
+  const entries = []
+  if (profiles) {
+    for (const [name, p] of Object.entries(profiles)) {
+      if (p && typeof p === "object" && p.host && p.user) entries.push({ name, host: p.host, user: p.user })
+    }
+  } else if (doc.host && doc.user) {
+    entries.push({ name: "default", host: doc.host, user: doc.user })
+  }
+  const def = typeof doc.default === "string" ? doc.default : entries.length === 1 ? entries[0].name : null
+  entries.sort((a, b) => (a.name === def ? -1 : b.name === def ? 1 : 0))
+  return { defaultCampus: def, campuses: entries }
+}
+
+// One selection per campus: {campus: partition}.
+export function parseSelection(text) {
+  try {
+    const value = JSON.parse(text)
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {}
+  } catch {
+    return {}
+  }
+}
+
+// ~/.config/opencode/hpc-default: a JSON object, or (older) a bare name.
+export function parseDefaults(text) {
+  const trimmed = String(text ?? "").trim()
+  if (!trimmed) return {}
+  if (trimmed.startsWith("{")) {
+    try {
+      const value = JSON.parse(trimmed)
+      return value && typeof value === "object" ? value : {}
+    } catch {
+      return {}
+    }
+  }
+  return { "*": trimmed }
+}
+
+export function profileOf(rates, campus) {
+  if (!rates) return null
+  if (rates.profiles) return rates.profiles[campus] ?? null
+  return rates
+}
+
+export function knownPartitions(rates, campus) {
+  const profile = profileOf(rates, campus)
+  return profile && profile.partitions ? Object.keys(profile.partitions) : []
+}
+
+// The applicable rate per core-hour, or null when the partition is unpriced.
+export function rateFor(rates, campus, partition) {
+  const profile = profileOf(rates, campus)
+  const spec = profile?.partitions?.[partition]
+  if (!spec || spec.rate == null) return null
+  const rate = Number(spec.rate)
+  return Number.isFinite(rate) ? rate : null
+}
+
+export function choosePartition(name, rates, selection, defaults) {
+  const fromSelection = selection?.[name]
+  if (typeof fromSelection === "string" && fromSelection) return fromSelection
+  const fromDefaults = defaults?.[name] ?? defaults?.["*"]
+  if (typeof fromDefaults === "string" && fromDefaults) return fromDefaults
+  const known = knownPartitions(rates, name)
+  return known.length ? known[0] : null
+}
+
+// ------------------------------------------------------------------ shell / ssh
+
+// Quote for a POSIX shell: ' -> '\''.
+export function shellQuote(text) {
+  return "'" + String(text).replaceAll("'", "'\\''") + "'"
+}
+
+// Slurm lives under /soft and is only on PATH in a login shell (see the
+// hpc-cluster skill): every remote command goes through bash -lc.
+export function loginShell(command) {
+  return "bash -lc " + shellQuote(command)
+}
+
+export function safePartition(partition) {
+  if (typeof partition !== "string" || !/^[A-Za-z0-9_.-]+$/.test(partition)) {
+    throw new Error(`invalid partition name: ${JSON.stringify(partition)}`)
+  }
+  return partition
+}
+
+export function squeueCommand(partition) {
+  safePartition(partition)
+  return loginShell(`squeue -p ${partition} -t RUNNING,PENDING -h -o "${SQUEUE_FORMAT}"`)
+}
+
+export function scontrolCommand() {
+  return loginShell("scontrol show partition -o")
+}
+
+export function capacityCommand(partition) {
+  safePartition(partition)
+  return loginShell(`sinfo -p ${partition} -h -N -o "%c"`)
+}
+
+// --------------------------------------------------------------------- parsing
+
+export function parseElapsed(text) {
+  const raw = String(text ?? "").trim()
+  if (!raw || raw === "UNLIMITED" || raw === "N/A") return null
+  let days = 0
+  let rest = raw
+  const dm = /^(\d+)-(.+)$/.exec(raw)
+  if (dm) {
+    days = Number(dm[1])
+    rest = dm[2]
+  }
+  const parts = rest.split(":").map(Number)
+  if (parts.some((n) => !Number.isFinite(n))) return null
+  let h = 0
+  let m = 0
+  let s = 0
+  if (parts.length === 3) [h, m, s] = parts
+  else if (parts.length === 2) [m, s] = parts
+  else if (parts.length === 1) [s] = parts
+  else return null
+  return days * 86_400 + h * 3600 + m * 60 + s
+}
+
+export function formatElapsed(seconds) {
+  if (seconds == null) return "?"
+  const d = Math.floor(seconds / 86_400)
+  const h = Math.floor((seconds % 86_400) / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  if (d > 0) return `${d}d${String(h).padStart(2, "0")}h`
+  if (h > 0) return `${h}h${String(m).padStart(2, "0")}m`
+  if (m > 0) return `${m}m`
+  return `${seconds}s`
+}
+
+export function formatLimit(seconds) {
+  return seconds == null ? "UNLIMITED" : formatElapsed(seconds)
+}
+
+export function parseSqueue(text) {
+  const rows = []
+  for (const raw of String(text ?? "").split("\n")) {
+    if (!raw.trim()) continue
+    const cells = raw.split("|").map((s) => s.trim())
+    // jobid, user, partition | name | state, elapsed, limit, nodes, cores, mem, qos, account | N, R, S
+    if (cells.length < 15) continue
+    const [jobid, user, partition] = cells.slice(0, 3)
+    const [nodelist, reason, start] = cells.slice(-3)
+    const middle = cells.slice(3, -3)
+    if (middle.length < 9) continue
+    const name = middle.slice(0, middle.length - 8).join("|")
+    const [state, elapsed, limit, nodes, cores, mem, qos, account] = middle.slice(-8)
+    rows.push({
+      jobid,
+      user,
+      partition,
+      name,
+      state,
+      elapsed,
+      limit,
+      nodes: Number(nodes) || 0,
+      cores: Number(cores) || 0,
+      mem,
+      qos,
+      account,
+      nodelist: nodelist === "(null)" || nodelist === "None" ? "" : nodelist,
+      reason: reason === "None" ? "" : reason,
+      start,
+    })
+  }
+  return rows
+}
+
+export function parsePartitionList(text) {
+  const names = new Set()
+  for (const m of String(text ?? "").matchAll(/PartitionName=([^\s]+)/g)) names.add(m[1])
+  return [...names]
+}
+
+export function parseNodeCpus(text) {
+  const numbers = String(text ?? "")
+    .split(/\s+/)
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0)
+  return { capacity: numbers.reduce((a, b) => a + b, 0), nodes: numbers.length }
+}
+
+// douwj01,douwj02,douwj03,douwj05 -> "douwj01–03,douwj05"
+export function compressNodes(nodes) {
+  const unique = [...new Set((nodes ?? []).map((n) => String(n).trim()).filter(Boolean))].sort()
+  const groups = new Map()
+  const others = []
+  for (const node of unique) {
+    const m = /^(.*?)(\d+)$/.exec(node)
+    if (!m) {
+      others.push(node)
+      continue
+    }
+    const pad = m[2].length
+    const key = `${m[1]}\u0000${pad}`
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(Number(m[2]))
+  }
+  const parts = []
+  for (const [key, values] of groups) {
+    const [prefix, padText] = key.split("\u0000")
+    const pad = Number(padText)
+    values.sort((a, b) => a - b)
+    const fmt = (v) => String(v).padStart(pad, "0")
+    let i = 0
+    while (i < values.length) {
+      let j = i
+      while (j + 1 < values.length && values[j + 1] === values[j] + 1) j++
+      parts.push(
+        j > i ? `${prefix}${fmt(values[i])}–${fmt(values[j])}` : `${prefix}${fmt(values[i])}`,
+      )
+      i = j + 1
+    }
+  }
+  return [...parts, ...others].join(",")
+}
+
+function joinUnique(values) {
+  return [...new Set(values.filter((v) => v !== undefined && v !== null && v !== ""))].join("/")
+}
+
+function limitOf(rows) {
+  // A group whose members differ (rare: same name, different --time) shows the
+  // largest limit; if any member has no limit, the group has none.
+  let max = 0
+  for (const row of rows) {
+    const seconds = parseElapsed(row.limit)
+    if (seconds == null) return null
+    if (seconds > max) max = seconds
+  }
+  return max
+}
+
+// Roll the raw squeue rows into what the panel draws.
+export function summarize(rows, capacity, rate, now) {
+  const runningRows = rows.filter((r) => r.state === "RUNNING" || r.state === "COMPLETING" || r.state === "CONFIGURING")
+  const pendingRows = rows.filter((r) => r.state === "PENDING")
+
+  const runningMap = new Map()
+  for (const row of runningRows) {
+    const key = `${row.user}\u0000${row.name}`
+    if (!runningMap.has(key)) runningMap.set(key, [])
+    runningMap.get(key).push(row)
+  }
+  const groups = []
+  for (const list of runningMap.values()) {
+    const first = list[0]
+    const elapsedSeconds = Math.max(...list.map((r) => parseElapsed(r.elapsed) ?? 0))
+    const cores = list.reduce((sum, r) => sum + r.cores, 0)
+    let cost = null
+    if (rate != null) {
+      cost = 0
+      for (const r of list) {
+        const seconds = parseElapsed(r.elapsed) ?? 0
+        const billedHours = Math.max(1, Math.ceil(seconds / 3600))
+        cost += r.cores * rate * billedHours
+      }
+    }
+    groups.push({
+      user: first.user,
+      name: first.name,
+      count: list.length,
+      cores,
+      qos: joinUnique(list.map((r) => r.qos)),
+      limit: formatLimit(limitOf(list)),
+      elapsed: formatElapsed(elapsedSeconds),
+      elapsedSeconds,
+      nodes: compressNodes(list.map((r) => r.nodelist)),
+      cost,
+    })
+  }
+  groups.sort((a, b) => b.cores - a.cores || a.user.localeCompare(b.user) || a.name.localeCompare(b.name))
+
+  const pendingMap = new Map()
+  for (const row of pendingRows) {
+    const key = `${row.user}\u0000${row.name}`
+    if (!pendingMap.has(key)) pendingMap.set(key, [])
+    pendingMap.get(key).push(row)
+  }
+  const pendingGroups = []
+  for (const list of pendingMap.values()) {
+    const first = list[0]
+    pendingGroups.push({
+      user: first.user,
+      name: first.name,
+      count: list.length,
+      cores: list.reduce((sum, r) => sum + r.cores, 0),
+      qos: joinUnique(list.map((r) => r.qos)),
+      limit: formatLimit(limitOf(list)),
+      reason: joinUnique(list.map((r) => r.reason)),
+    })
+  }
+
+  const runningCores = runningRows.reduce((sum, r) => sum + r.cores, 0)
+  const pendingCores = pendingRows.reduce((sum, r) => sum + r.cores, 0)
+  const percent =
+    capacity != null && capacity > 0
+      ? Math.min(100, Math.round((runningCores / capacity) * 100))
+      : null
+  let cost = null
+  if (rate != null) cost = groups.reduce((sum, g) => sum + (g.cost ?? 0), 0)
+
+  return {
+    updatedAt: now,
+    capacity: capacity ?? null,
+    rate: rate ?? null,
+    partition: rows.length ? rows[0].partition : null,
+    runningCount: runningRows.length,
+    runningCores,
+    pendingCount: pendingRows.length,
+    pendingCores,
+    percent,
+    cost,
+    groups,
+    pendingGroups,
+  }
+}
+
+export function splitBar(percent, cells = BAR_CELLS) {
+  const clamped = percent == null ? 0 : Math.max(0, Math.min(100, percent))
+  const filled = Math.min(cells, Math.floor((clamped / 100) * cells))
+  return { filled: "█".repeat(filled), empty: "░".repeat(cells - filled) }
+}
+
+export function formatCost(value) {
+  if (value == null) return "unknown"
+  return `¥${Number(value).toFixed(2)}`
+}
