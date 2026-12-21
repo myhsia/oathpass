@@ -271,7 +271,10 @@ export default Plugin.define({
                         <text fg={barColor()}>{bar().filled}</text>
                         <text fg={theme.text.muted}>{bar().empty}</text>
                         <text fg={theme.text.muted}>
-                          {`${meta.runningCores}/${meta.capacity ?? "?"}`}
+                          {`${String(meta.runningCores ?? 0).padStart(
+                            String(meta.capacity ?? "?").length,
+                            " ",
+                          )}/${meta.capacity ?? "?"}`}
                         </text>
                       </box>
 
