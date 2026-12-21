@@ -17,7 +17,7 @@ function check(name, fn) {
 }
 
 check("constants", () => {
-  assert.equal(POLL_MS, 40_000)
+  assert.equal(POLL_MS, 300_000)
   assert.equal(BAR_CELLS, 8)
   assert.deepEqual(BACKOFF_MS, [300_000, 900_000, 1_800_000])
   assert.ok(!SQUEUE_FORMAT.includes("."), "squeue format must use minimum widths, never truncation")

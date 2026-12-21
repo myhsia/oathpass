@@ -10,12 +10,12 @@ queued jobs with their reason, and a cost line.
 ▾ HPC
   ▾ Yungu · douwj ▾         0%  ░░░░░░░░   0/320
     idle — 0/320 cores
-    cost  0c × free  =  ¥0.00  ·  last poll 12s ago
+    cost  0c × free  =  ¥0.00  ·  last poll 1m ago
   ▾ Yunqi · douwj ▾        97%  ███████░ 622/640
     hanjiayue ×29  464c  huge  F_01_A10_W40  UNLIMITED  11h41m  ¥0.00  douwj03–10
     shaoyiran ×16  128c  normal  x565_5k_A0B  8h00m  1h20m  ¥0.00  douwj01–04
     pending  anfeng  1c  normal  MATLAB_Job  UNLIMITED  (QOSMaxJobsPerUserLimit)
-    cost  622c × free  =  ¥0.00  ·  14 queued  ·  last poll 12s ago
+    cost  622c × free  =  ¥0.00  ·  14 queued  ·  last poll 1m ago
 ```
 
 ## What it needs
@@ -48,7 +48,7 @@ TUI that draws.
 The server part runs once inside the OpenCode background service. At startup it
 ensures each campus's **oathpass master** (`oathpass --profile NAME sockpath`):
 one ssh connection and **one OTP per campus**, only when no master is alive.
-Every 40 s it runs `squeue -p <partition> -t RUNNING,PENDING` over that same
+Every 5 min it runs `squeue -p <partition> -t RUNNING,PENDING` over that same
 connection with `ssh -S <socket> -o BatchMode=yes` — a new channel on the
 existing, authenticated connection, with no login, no OTP and no port probe.
 The TUI never runs ssh; it only reads the snapshot the server writes
@@ -83,7 +83,7 @@ zero (the group's free `douwj`), `unknown` when the partition has no rate in
 
 | file           | what                                                                                               |
 | -------------- | -------------------------------------------------------------------------------------------------- |
-| `server.ts`  | OpenCode server part: master ensure, 40 s poller, snapshot cache, selection/refresh watch, backoff |
+| `server.ts`  | OpenCode server part: master ensure, 5 min poller, snapshot cache, selection/refresh watch, backoff |
 | `tui.tsx`    | OpenCode TUI part: `sidebar.content` slot, partition dialog, palette commands                    |
 | `shared.mjs` | pure commands/parsers/aggregation — no OpenCode or network; tested offline                        |
 | `test.mjs`   | `node test.mjs`, or `BUN_BE_BUN=1 opencode test.mjs`                                           |

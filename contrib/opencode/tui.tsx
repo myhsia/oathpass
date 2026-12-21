@@ -126,7 +126,7 @@ export default Plugin.define({
   setup(context) {
     const [saved, setSaved] = context.storage.store("hpc.partitions", { initial: {} as Record<string, string> })
     const [view, setView] = context.storage.store("hpc.view", {
-      initial: { open: true, collapsed: {} as Record<string, boolean> },
+      initial: { collapsed: {} as Record<string, boolean> },
     })
 
     const applySelection = async (campus: string, partition: string): Promise<void> => {
@@ -199,8 +199,8 @@ export default Plugin.define({
       saved: Record<string, string>
       applySelection: (campus: string, partition: string) => Promise<void>
       choosePartition: (campus: string) => Promise<void>
-      view: { open: boolean; collapsed: Record<string, boolean> }
-      setView: (update: (draft: { open: boolean; collapsed: Record<string, boolean> }) => void) => Promise<void>
+      view: { collapsed: Record<string, boolean> }
+      setView: (update: (draft: { collapsed: Record<string, boolean> }) => void) => Promise<void>
     }) {
       const ctx = usePlugin()
       const theme = ctx.theme
@@ -228,11 +228,6 @@ export default Plugin.define({
         Object.entries(snapshot()?.campuses ?? {}) as Array<[string, CampusSnapshot]>,
       )
 
-      const toggleOpen = () => {
-        void props.setView((draft) => {
-          draft.open = !draft.open
-        })
-      }
       const toggleCampus = (campus: string) => {
         void props.setView((draft) => {
           draft.collapsed = draft.collapsed ?? {}
@@ -242,16 +237,12 @@ export default Plugin.define({
 
       return (
         <box flexDirection="column" gap={1} flexShrink={0}>
-          <box flexDirection="row" gap={1} onMouseDown={toggleOpen}>
-            <text fg={theme.text.base}>{props.view.open ? "▾" : "▸"}</text>
-            <text fg={theme.text.base}>HPC</text>
-          </box>
+          <text fg={theme.text.base}>HPC</text>
 
-          <Show when={props.view.open}>
-            <Show
-              when={campuses().length > 0}
-              fallback={<text fg={theme.text.muted}>no oathpass campuses configured</text>}
-            >
+          <Show
+            when={campuses().length > 0}
+            fallback={<text fg={theme.text.muted}>no oathpass campuses configured</text>}
+          >
               <For each={campuses()}>
                 {([name, meta]) => {
                   const collapsed = () => props.view.collapsed?.[name] === true
@@ -330,7 +321,6 @@ export default Plugin.define({
                   )
                 }}
               </For>
-            </Show>
           </Show>
         </box>
       )
