@@ -268,8 +268,10 @@ export default Plugin.define({
                         </text>
                         <box flexGrow={1} />
                         <text fg={barColor()}>{meta.percent == null ? "?" : meta.percent}%</text>
-                        <text fg={barColor()}>{bar().filled}</text>
-                        <text fg={theme.text.muted}>{bar().empty}</text>
+                        <box flexDirection="row" gap={0}>
+                          <text fg={barColor()}>{bar().filled}</text>
+                          <text fg={theme.text.muted}>{bar().empty}</text>
+                        </box>
                         <text fg={theme.text.muted}>
                           {`${String(meta.runningCores ?? 0).padStart(
                             String(meta.capacity ?? "?").length,
