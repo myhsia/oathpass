@@ -81,12 +81,12 @@ zero (the group's free `douwj`), `unknown` when the partition has no rate in
 
 ## Layout and tests
 
-| file | what |
-|---|---|
-| `server.ts` | OpenCode server part: master ensure, 40 s poller, snapshot cache, selection/refresh watch, backoff |
-| `tui.tsx` | OpenCode TUI part: `sidebar.content` slot, partition dialog, palette commands |
-| `shared.mjs` | pure commands/parsers/aggregation — no OpenCode or network; tested offline |
-| `test.mjs` | `node test.mjs`, or `BUN_BE_BUN=1 opencode test.mjs` |
+| file           | what                                                                                               |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| `server.ts`  | OpenCode server part: master ensure, 40 s poller, snapshot cache, selection/refresh watch, backoff |
+| `tui.tsx`    | OpenCode TUI part: `sidebar.content` slot, partition dialog, palette commands                    |
+| `shared.mjs` | pure commands/parsers/aggregation — no OpenCode or network; tested offline                        |
+| `test.mjs`   | `node test.mjs`, or `BUN_BE_BUN=1 opencode test.mjs`                                           |
 
 The plugin is ignored by the C build: `make`, the five release targets and the
 CI matrix are unchanged.
