@@ -16,6 +16,8 @@ import { dirname } from "node:path"
 import { formatCost, panelPaths, parseSelection, splitBar } from "./shared.mjs"
 
 const paths = panelPaths(homedir())
+const MAX_RUNNING = 6
+const MAX_PENDING = 4
 
 type CampusSnapshot = {
   name: string
@@ -194,10 +196,10 @@ export default Plugin.define({
     }))
 
     function HpcPanel(props: {
-      saved: () => Record<string, string>
+      saved: Record<string, string>
       applySelection: (campus: string, partition: string) => Promise<void>
       choosePartition: (campus: string) => Promise<void>
-      view: () => { open: boolean; collapsed: Record<string, boolean> }
+      view: { open: boolean; collapsed: Record<string, boolean> }
       setView: (update: (draft: { open: boolean; collapsed: Record<string, boolean> }) => void) => Promise<void>
     }) {
       const ctx = usePlugin()
@@ -216,7 +218,7 @@ export default Plugin.define({
       onMount(() => {
         const snap = readSnapshot()
         if (!snap) return
-        for (const [campus, partition] of Object.entries(props.saved() ?? {})) {
+        for (const [campus, partition] of Object.entries(props.saved ?? {})) {
           const current = snap.campuses?.[campus]?.partition
           if (partition && current && partition !== current) void props.applySelection(campus, partition)
         }
@@ -241,18 +243,18 @@ export default Plugin.define({
       return (
         <box flexDirection="column" gap={1} flexShrink={0}>
           <box flexDirection="row" gap={1} onMouseDown={toggleOpen}>
-            <text fg={theme.text.base}>{props.view().open ? "▾" : "▸"}</text>
+            <text fg={theme.text.base}>{props.view.open ? "▾" : "▸"}</text>
             <text fg={theme.text.base}>HPC</text>
           </box>
 
-          <Show when={props.view().open}>
+          <Show when={props.view.open}>
             <Show
               when={campuses().length > 0}
               fallback={<text fg={theme.text.muted}>no oathpass campuses configured</text>}
             >
               <For each={campuses()}>
                 {([name, meta]) => {
-                  const collapsed = () => props.view().collapsed?.[name] === true
+                  const collapsed = () => props.view.collapsed?.[name] === true
                   const bar = () => splitBar(meta.percent)
                   const barColor = () => {
                     if (meta.percent == null) return theme.text.muted
@@ -269,7 +271,7 @@ export default Plugin.define({
                           {collapsed() ? "▸" : "▾"}
                         </text>
                         <text fg={theme.text.base} onMouseUp={() => void props.choosePartition(name)}>
-                          {`${name} · ${meta.partition ?? "?"} ▾`}
+                          {`${name}·${meta.partition ?? "?"}▾`}
                         </text>
                         <box flexGrow={1} />
                         <text fg={barColor()}>{meta.percent == null ? "?" : meta.percent}%</text>
@@ -288,12 +290,22 @@ export default Plugin.define({
                             </text>
                           </Show>
 
-                          <For each={meta.groups ?? []}>
+                          <For each={(meta.groups ?? []).slice(0, MAX_RUNNING)}>
                             {(group) => <text fg={theme.text.base}>{groupLine(group)}</text>}
                           </For>
-                          <For each={meta.pendingGroups ?? []}>
+                          <Show when={(meta.groups?.length ?? 0) > MAX_RUNNING}>
+                            <text fg={theme.text.muted}>
+                              {`… ${(meta.groups?.length ?? 0) - MAX_RUNNING} more running`}
+                            </text>
+                          </Show>
+                          <For each={(meta.pendingGroups ?? []).slice(0, MAX_PENDING)}>
                             {(group) => <text fg={theme.text.muted}>{pendingLine(group)}</text>}
                           </For>
+                          <Show when={(meta.pendingGroups?.length ?? 0) > MAX_PENDING}>
+                            <text fg={theme.text.muted}>
+                              {`… ${(meta.pendingGroups?.length ?? 0) - MAX_PENDING} more queued`}
+                            </text>
+                          </Show>
 
                           <Show when={(meta.runningCount ?? 0) === 0 && (meta.pendingCount ?? 0) === 0}>
                             <text fg={theme.text.muted}>
