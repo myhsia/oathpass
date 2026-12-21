@@ -61,6 +61,7 @@ type Runtime = {
 
 const runtimes = new Map<string, Runtime>()
 let stopped = false
+let generation = 0
 let wake: (() => void) | null = null
 let wakeTimer: ReturnType<typeof setTimeout> | null = null
 let watchTimer: ReturnType<typeof setInterval> | null = null
@@ -383,7 +384,8 @@ function pulse(): void {
   }
 }
 
-async function startLoop(): Promise<void> {
+async function startLoop(myGeneration: number): Promise<void> {
+  const alive = () => !stopped && generation === myGeneration
   let lastSelection = -1
   let lastRefresh = -1
   const mtime = async (path: string): Promise<number> => {
@@ -397,7 +399,7 @@ async function startLoop(): Promise<void> {
   lastRefresh = await mtime(paths.refresh)
 
   watchTimer = setInterval(async () => {
-    if (stopped) return
+    if (!alive()) return
     const selection = await mtime(paths.selection)
     const refresh = await mtime(paths.refresh)
     if (selection !== lastSelection) {
@@ -412,13 +414,13 @@ async function startLoop(): Promise<void> {
   }, 1000)
 
   loopPromise = (async () => {
-    while (!stopped) {
+    while (alive()) {
       try {
         await cycle()
       } catch (error) {
         console.log(`[hpc-panel] cycle failed: ${firstLine(error)}`)
       }
-      if (stopped) break
+      if (!alive()) break
       await new Promise<void>((resolve) => {
         wake = resolve
         scheduleWake(POLL_MS)
@@ -430,13 +432,24 @@ async function startLoop(): Promise<void> {
 export default Plugin.define({
   id: "oathpass.hpc",
   async setup() {
+    // A reload disposes the previous setup then calls setup again on the same
+    // module: stop whatever was running (and let a half-finished loop notice
+    // through the generation) before starting a fresh one.
+    generation += 1
+    const myGeneration = generation
+    stopped = true
+    if (watchTimer) clearInterval(watchTimer)
+    if (wakeTimer) clearTimeout(wakeTimer)
+    pulse()
+    stopped = false
     try {
       await resolveBins()
     } catch {
       oathpassBin = "oathpass"
     }
-    void startLoop()
+    void startLoop(myGeneration)
     return () => {
+      if (generation !== myGeneration) return
       stopped = true
       if (watchTimer) clearInterval(watchTimer)
       if (wakeTimer) clearTimeout(wakeTimer)
