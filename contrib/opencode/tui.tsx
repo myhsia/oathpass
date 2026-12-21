@@ -267,10 +267,18 @@ export default Plugin.define({
                           <b>{`${name}·${meta.partition ?? "?"}▾`}</b>
                         </text>
                         <box flexGrow={1} />
-                        <text fg={barColor()}>{meta.percent == null ? "?" : meta.percent}%</text>
+                        <box flexDirection="row" width={4} justifyContent="flex-end" flexShrink={0}>
+                          <text fg={barColor()}>
+                            {`${meta.percent == null ? "?" : meta.percent}%`}
+                          </text>
+                        </box>
                         <box flexDirection="row" gap={0}>
-                          <text fg={barColor()}>{bar().filled}</text>
-                          <text fg={theme.text.muted}>{bar().empty}</text>
+                          <Show when={bar().filled.length > 0}>
+                            <text fg={barColor()}>{bar().filled}</text>
+                          </Show>
+                          <Show when={bar().empty.length > 0}>
+                            <text fg={theme.text.muted}>{bar().empty}</text>
+                          </Show>
                         </box>
                         <text fg={theme.text.muted}>
                           {`${String(meta.runningCores ?? 0).padStart(
