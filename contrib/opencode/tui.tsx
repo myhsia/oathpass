@@ -237,7 +237,9 @@ export default Plugin.define({
 
       return (
         <box flexDirection="column" gap={1} flexShrink={0}>
-          <text fg={theme.text.base}>HPC</text>
+          <text fg={theme.text.base}>
+            <b>HPC</b>
+          </text>
 
           <Show
             when={campuses().length > 0}
@@ -259,10 +261,10 @@ export default Plugin.define({
                     <box flexDirection="column">
                       <box flexDirection="row" gap={1}>
                         <text fg={theme.text.base} onMouseDown={() => toggleCampus(name)}>
-                          {collapsed() ? "▸" : "▾"}
+                          <b>{collapsed() ? "▸" : "▾"}</b>
                         </text>
                         <text fg={theme.text.base} onMouseUp={() => void props.choosePartition(name)}>
-                          {`${name}·${meta.partition ?? "?"}▾`}
+                          <b>{`${name}·${meta.partition ?? "?"}▾`}</b>
                         </text>
                         <box flexGrow={1} />
                         <text fg={barColor()}>{meta.percent == null ? "?" : meta.percent}%</text>
