@@ -6,7 +6,7 @@
 
 import { join } from "node:path"
 
-export const POLL_MS = 120_000
+export const POLL_MS = 30_000
 export const BAR_CELLS = 8
 // Backoff before a reconnect that would spend an OTP: 5, 15, 30 minutes, capped.
 export const BACKOFF_MS = [5 * 60_000, 15 * 60_000, 30 * 60_000]

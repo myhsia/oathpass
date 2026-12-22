@@ -68,7 +68,7 @@ is machine-local — like the key — and is not part of the repository.
 The server part runs once inside the OpenCode background service. At startup it
 ensures each campus's **oathpass master** (`oathpass --profile NAME sockpath`):
 one ssh connection and **one OTP per campus**, only when no master is alive.
-Every 2 min it runs `squeue -p <partition> -t RUNNING,PENDING` over that same
+Every 30 s it runs `squeue -p <partition> -t RUNNING,PENDING` over that same
 connection with `ssh -S <socket> -o BatchMode=yes` — a new channel on the
 existing, authenticated connection, with no login, no OTP and no port probe.
 The TUI never runs ssh; it only reads the snapshot the server writes
@@ -103,7 +103,7 @@ zero (the group's free `douwj`), `unknown` when the partition has no rate in
 
 | file           | what                                                                                               |
 | -------------- | -------------------------------------------------------------------------------------------------- |
-| `server.ts`  | OpenCode server part: master ensure, 2 min poller, snapshot cache, selection/refresh watch, backoff |
+| `server.ts`  | OpenCode server part: master ensure, 30 s poller, snapshot cache, selection/refresh watch, backoff |
 | `tui.tsx`    | OpenCode TUI part: `sidebar.content` slot, partition dialog, palette commands                    |
 | `shared.mjs` | pure commands/parsers/aggregation — no OpenCode or network; tested offline                        |
 | `test.mjs`   | `node test.mjs`, or `BUN_BE_BUN=1 opencode test.mjs`                                           |

@@ -153,7 +153,7 @@ the name says what this does.
 `contrib/opencode/` is an OpenCode V2 plugin (server + TUI part) that puts a live
 **HPC** section in the session sidebar: the chosen partition's occupancy bar, the
 running/queued jobs and their spent cost, per campus. It rides the oathpass
-master: one login (one OTP) per campus when the plugin starts, then a 2 min
+master: one login (one OTP) per campus when the plugin starts, then a 30 s
 `squeue` poll on the same authenticated connection (`ssh -S <socket> -o
 BatchMode=yes`) — effectively no new logins, no further OTPs. A lost master is
 reopened only after a 5/15/30-minute backoff. See `contrib/opencode/README.md`
