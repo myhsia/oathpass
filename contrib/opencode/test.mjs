@@ -138,9 +138,9 @@ check("parsePartitionList / parseNodeCpus", () => {
 })
 
 check("compressNodes", () => {
-  assert.equal(compressNodes(["douwj01", "douwj02", "douwj03", "douwj05"]), "douwj01–03,douwj05")
+  assert.equal(compressNodes(["douwj01", "douwj02", "douwj03", "douwj05"]), "douwj01–03,05")
   assert.equal(compressNodes(["douwj03"]), "douwj03")
-  assert.equal(compressNodes(["douwj10", "douwj09", "douwj01"]), "douwj01,douwj09–10")
+  assert.equal(compressNodes(["douwj10", "douwj09", "douwj01"]), "douwj01,09–10")
   assert.equal(compressNodes([]), "")
 })
 

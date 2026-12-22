@@ -89,31 +89,65 @@ function joinedUser(user: string, count: number): string {
   return count > 1 ? `${user} ×${count}` : user
 }
 
-function groupLine(group: CampusSnapshot["groups"][number]): string {
-  const parts = [
-    joinedUser(group.user, group.count),
-    `${group.cores}c`,
-    group.qos,
-    group.name,
-    group.limit,
-    group.elapsed,
-    formatCost(group.cost),
-  ]
-  if (group.nodes) parts.push(group.nodes)
-  return parts.join("  ")
+function maxLen(values: string[]): number {
+  return values.reduce((max, value) => Math.max(max, value.length), 0)
 }
 
-function pendingLine(group: CampusSnapshot["pendingGroups"][number]): string {
-  const parts = [
-    "pending",
-    joinedUser(group.user, group.count),
-    `${group.cores}c`,
-    group.qos,
-    group.name,
-    group.limit,
-  ]
-  if (group.reason) parts.push(group.reason)
-  return parts.join("  ")
+function limitText(limit: string): string {
+  return limit === "UNLIMITED" ? "∞" : limit
+}
+
+// Two aligned lines per group: columns are padded and aligned to the widest
+// entry among the groups shown, so the sidebar (about 35 columns) stays tidy.
+function layoutRunning(groups: CampusSnapshot["groups"]) {
+  const names = groups.map((g) => g.name)
+  const cores = groups.map((g) => `${g.cores}c`)
+  const nodes = groups.map((g) => g.nodes ?? "")
+  const costs = groups.map((g) => formatCost(g.cost))
+  const users = groups.map((g) => joinedUser(g.user, g.count))
+  const qoses = groups.map((g) => g.qos ?? "")
+  const elapsed = groups.map((g) => g.elapsed ?? "?")
+  const limits = groups.map((g) => limitText(g.limit))
+  const width = {
+    name: maxLen(names),
+    cores: maxLen(cores),
+    nodes: maxLen(nodes),
+    cost: maxLen(costs),
+    user: maxLen(users),
+    qos: maxLen(qoses),
+    elapsed: maxLen(elapsed),
+    limit: maxLen(limits),
+  }
+  return groups.map((_, i) => ({
+    line1: [names[i].padEnd(width.name), cores[i].padStart(width.cores), nodes[i].padEnd(width.nodes), costs[i].padStart(width.cost)]
+      .join(" ")
+      .trimEnd(),
+    line2: [users[i].padEnd(width.user), qoses[i].padEnd(width.qos), elapsed[i].padStart(width.elapsed), limits[i].padEnd(width.limit)]
+      .join(" ")
+      .trimEnd(),
+  }))
+}
+
+function layoutPending(groups: CampusSnapshot["pendingGroups"]) {
+  const names = groups.map((g) => g.name)
+  const cores = groups.map((g) => `${g.cores}c`)
+  const reasons = groups.map((g) => g.reason ?? "")
+  const users = groups.map((g) => joinedUser(g.user, g.count))
+  const qoses = groups.map((g) => g.qos ?? "")
+  const limits = groups.map((g) => limitText(g.limit))
+  const width = {
+    name: maxLen(names),
+    cores: maxLen(cores),
+    user: maxLen(users),
+    qos: maxLen(qoses),
+    limit: maxLen(limits),
+  }
+  return groups.map((_, i) => ({
+    line1: [names[i].padEnd(width.name), cores[i].padStart(width.cores), reasons[i]].join(" ").trimEnd(),
+    line2: [users[i].padEnd(width.user), qoses[i].padEnd(width.qos), limits[i].padEnd(width.limit), "queued"]
+      .join(" ")
+      .trimEnd(),
+  }))
 }
 
 function clockOf(ms: number | null): string {
@@ -257,6 +291,8 @@ export default Plugin.define({
                   }
                   const since = () =>
                     meta.lastPollAt ? Math.max(0, Math.round((clock() - meta.lastPollAt) / 1000)) : null
+                  const shownRunning = layoutRunning((meta.groups ?? []).slice(0, MAX_RUNNING))
+                  const shownPending = layoutPending((meta.pendingGroups ?? []).slice(0, MAX_PENDING))
                   return (
                     <box flexDirection="column">
                       <box flexDirection="row" gap={1}>
@@ -296,16 +332,26 @@ export default Plugin.define({
                             </text>
                           </Show>
 
-                          <For each={(meta.groups ?? []).slice(0, MAX_RUNNING)}>
-                            {(group) => <text fg={theme.text.base}>{groupLine(group)}</text>}
+                          <For each={shownRunning}>
+                            {(row) => (
+                              <box flexDirection="column">
+                                <text fg={theme.text.base}>{row.line1}</text>
+                                <text fg={theme.text.base}>{row.line2}</text>
+                              </box>
+                            )}
                           </For>
                           <Show when={(meta.groups?.length ?? 0) > MAX_RUNNING}>
                             <text fg={theme.text.muted}>
                               {`… ${(meta.groups?.length ?? 0) - MAX_RUNNING} more running`}
                             </text>
                           </Show>
-                          <For each={(meta.pendingGroups ?? []).slice(0, MAX_PENDING)}>
-                            {(group) => <text fg={theme.text.muted}>{pendingLine(group)}</text>}
+                          <For each={shownPending}>
+                            {(row) => (
+                              <box flexDirection="column">
+                                <text fg={theme.text.muted}>{row.line1}</text>
+                                <text fg={theme.text.muted}>{row.line2}</text>
+                              </box>
+                            )}
                           </For>
                           <Show when={(meta.pendingGroups?.length ?? 0) > MAX_PENDING}>
                             <text fg={theme.text.muted}>

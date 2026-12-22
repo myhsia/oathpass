@@ -7,16 +7,27 @@ name (QoS, name, time limit, elapsed, cores, nodes, cost spent so far), the
 queued jobs with their reason, and a cost line.
 
 ```
-▾ HPC
-  ▾ Yungu · douwj ▾         0%  ░░░░░░░░   0/320
-    idle — 0/320 cores
-    cost  0c × free  =  ¥0.00  ·  last poll 1m ago
-  ▾ Yunqi · douwj ▾        97%  ███████░ 622/640
-    hanjiayue ×29  464c  huge  F_01_A10_W40  UNLIMITED  11h41m  ¥0.00  douwj03–10
-    shaoyiran ×16  128c  normal  x565_5k_A0B  8h00m  1h20m  ¥0.00  douwj01–04
-    pending  anfeng  1c  normal  MATLAB_Job  UNLIMITED  (QOSMaxJobsPerUserLimit)
-    cost  622c × free  =  ¥0.00  ·  14 queued  ·  last poll 1m ago
+HPC
+  ▾ Yungu·douwj▾   10% ░░░░░░░░  32/320
+    run_A42.sh 16c douwj11 ¥0.00
+    xiamingyu huge 7m 2h00m
+    cost  32c × free  =  ¥0.00  ·  last poll 10s ago
+  ▾ Yunqi·douwj▾   13% █░░░░░░░  80/640
+    x565_5k_A1B 48c douwj01,03–04 ¥0.00
+    shaoyiran ×6 normal 1h13m 8h00m
+    MATLAB_Job  30c douwj01,03–04 ¥0.00
+    anfeng ×30   normal 4d21h ∞
+    x565_5k_sumA1B 1c (Dependency)
+    shaoyiran normal 4h00m queued
+    cost  80c × free  =  ¥0.00  ·  6 queued  ·  last poll 10s ago
 ```
+
+Each running group is two aligned lines: name / cores / nodes / spent cost, then
+user × count / QoS / elapsed / time limit (`∞` = unlimited).  Pending groups use
+the same two-line block: name / cores / reason, then user × count / QoS / limit /
+`queued`.  Columns are padded to the widest entry among the displayed groups so
+they line up in the narrow sidebar; node ranges compress their prefix
+(`douwj01,03–04`).
 
 ## What it needs
 

@@ -222,15 +222,14 @@ export function parseNodeCpus(text) {
   return { capacity: numbers.reduce((a, b) => a + b, 0), nodes: numbers.length }
 }
 
-// douwj01,douwj02,douwj03,douwj05 -> "douwj01–03,douwj05"
+// douwj01,douwj02,douwj03,douwj05 -> "douwj01–03,05"
 export function compressNodes(nodes) {
   const unique = [...new Set((nodes ?? []).map((n) => String(n).trim()).filter(Boolean))].sort()
   const groups = new Map()
-  const others = []
   for (const node of unique) {
     const m = /^(.*?)(\d+)$/.exec(node)
     if (!m) {
-      others.push(node)
+      groups.set(`\u0000${node}`, null)
       continue
     }
     const pad = m[2].length
@@ -238,23 +237,27 @@ export function compressNodes(nodes) {
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(Number(m[2]))
   }
-  const parts = []
+  const rendered = []
   for (const [key, values] of groups) {
+    if (values === null) {
+      rendered.push(key.slice(1))
+      continue
+    }
     const [prefix, padText] = key.split("\u0000")
     const pad = Number(padText)
     values.sort((a, b) => a - b)
     const fmt = (v) => String(v).padStart(pad, "0")
+    const segments = []
     let i = 0
     while (i < values.length) {
       let j = i
       while (j + 1 < values.length && values[j + 1] === values[j] + 1) j++
-      parts.push(
-        j > i ? `${prefix}${fmt(values[i])}–${fmt(values[j])}` : `${prefix}${fmt(values[i])}`,
-      )
+      segments.push(j > i ? `${fmt(values[i])}–${fmt(values[j])}` : fmt(values[i]))
       i = j + 1
     }
+    rendered.push(`${prefix}${segments.join(",")}`)
   }
-  return [...parts, ...others].join(",")
+  return rendered.join(",")
 }
 
 function joinUnique(values) {
