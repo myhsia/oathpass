@@ -318,8 +318,10 @@ export default Plugin.define({
                   }
                   const since = () =>
                     meta.lastPollAt ? Math.max(0, Math.round((clock() - meta.lastPollAt) / 1000)) : null
-                  const shownRunning = layoutRunning((meta.groups ?? []).slice(0, MAX_RUNNING), aliases())
-                  const shownPending = layoutPending((meta.pendingGroups ?? []).slice(0, MAX_PENDING), aliases())
+                  const shownRunning = () =>
+                    layoutRunning((meta.groups ?? []).slice(0, MAX_RUNNING), aliases())
+                  const shownPending = () =>
+                    layoutPending((meta.pendingGroups ?? []).slice(0, MAX_PENDING), aliases())
                   return (
                     <box flexDirection="column">
                       <box flexDirection="row" gap={1}>
@@ -364,7 +366,7 @@ export default Plugin.define({
                             </text>
                           </Show>
 
-                          <For each={shownRunning}>
+                          <For each={shownRunning()}>
                             {(row) => (
                               <box flexDirection="column" marginBottom={1}>
                                 <text fg={theme.text.base}>{row.line1}</text>
@@ -377,7 +379,7 @@ export default Plugin.define({
                               {`… ${(meta.groups?.length ?? 0) - MAX_RUNNING} more running`}
                             </text>
                           </Show>
-                          <For each={shownPending}>
+                          <For each={shownPending()}>
                             {(row) => (
                               <box flexDirection="column" marginBottom={1}>
                                 <text fg={theme.text.muted}>{row.line1}</text>
