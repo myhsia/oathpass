@@ -341,7 +341,7 @@ export default Plugin.define({
 
                           <For each={shownRunning}>
                             {(row) => (
-                              <box flexDirection="column">
+                              <box flexDirection="column" marginBottom={1}>
                                 <text fg={theme.text.base}>{row.line1}</text>
                                 <text fg={theme.text.base}>{row.line2}</text>
                               </box>
@@ -354,7 +354,7 @@ export default Plugin.define({
                           </Show>
                           <For each={shownPending}>
                             {(row) => (
-                              <box flexDirection="column">
+                              <box flexDirection="column" marginBottom={1}>
                                 <text fg={theme.text.muted}>{row.line1}</text>
                                 <text fg={theme.text.muted}>{row.line2}</text>
                               </box>
