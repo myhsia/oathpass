@@ -286,6 +286,16 @@ export default Plugin.define({
       const campuses = createMemo(() =>
         Object.entries(snapshot()?.campuses ?? {}) as Array<[string, CampusSnapshot]>,
       )
+      const lastPollAt = () => {
+        const snap = snapshot()
+        if (!snap) return null
+        const latest = Math.max(0, ...Object.values(snap.campuses ?? {}).map((c) => c.lastPollAt ?? 0))
+        return latest || snap.updatedAt || null
+      }
+      const sinceLastPoll = () => {
+        const at = lastPollAt()
+        return at ? Math.max(0, Math.round((clock() - at) / 1000)) : null
+      }
 
       const toggleCampus = (campus: string) => {
         void props.setView((draft) => {
@@ -296,9 +306,15 @@ export default Plugin.define({
 
       return (
         <box flexDirection="column" gap={1} flexShrink={0}>
-          <text fg={theme.text.base}>
-            <b>HPC</b>
-          </text>
+          <box flexDirection="row" gap={1}>
+            <text fg={theme.text.base}>
+              <b>HPC</b>
+            </text>
+            <box flexGrow={1} />
+            <text fg={theme.text.muted}>
+              {sinceLastPoll() == null ? "last poll —" : `last poll ${sinceLastPoll()}s ago`}
+            </text>
+          </box>
 
           <Show
             when={campuses().length > 0}
@@ -320,8 +336,6 @@ export default Plugin.define({
                     if (!b.fraction) return null
                     return mixColor(trackColor, barColor(), b.fraction / 8)
                   }
-                  const since = () =>
-                    meta.lastPollAt ? Math.max(0, Math.round((clock() - meta.lastPollAt) / 1000)) : null
                   const shownRunning = () =>
                     layoutRunning((meta.groups ?? []).slice(0, MAX_RUNNING), aliases())
                   const shownPending = () =>
@@ -412,7 +426,7 @@ export default Plugin.define({
                                   : `¥${meta.rate.toFixed(3)}/c-h`
                             }  =  ${formatCost(meta.cost)}${
                               meta.pendingCount > 0 ? `  ·  ${meta.pendingCount} queued` : ""
-                            }  ·  ${since() == null ? "" : `last poll ${since()}s ago`}`}
+                            }`}
                           </text>
                         </box>
                       </Show>

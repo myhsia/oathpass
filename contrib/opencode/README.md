@@ -7,11 +7,11 @@ name (QoS, name, time limit, elapsed, cores, nodes, cost spent so far), the
 queued jobs with their reason, and a cost line.
 
 ```
-HPC
+HPC                      last poll 10s ago
   ▾ Yungu·douwj▾   30% ██▍      96/320
     xiamingyu  huge   16c douwj11
     run_A42.sh ×2  7m  2h00m ¥0.00
-    cost  32c × free  =  ¥0.00  ·  last poll 10s ago
+    cost  32c × free  =  ¥0.00
   ▾ Yunqi·douwj▾   13% █        80/640
     anfeng     normal 30c douwj01,03–04
     MATLAB_Job ×30  4d21h    ∞  ¥0.00
@@ -19,7 +19,7 @@ HPC
     SuperIsing ×2   3h04m    ∞  ¥0.00
     hanjiayue  huge    1c (Dependency)
     C_09_A10_W160    ∞  queued
-    cost  33c × free  =  ¥0.00  ·  5 queued  ·  last poll 10s ago
+    cost  33c × free  =  ¥0.00  ·  5 queued
 ```
 
 Each running group is two aligned lines: **line 1** user / QoS / cores / nodes,
