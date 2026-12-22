@@ -9,16 +9,27 @@ queued jobs with their reason.
 ```
 HPC                      last poll 10s ago ↻
   ▾ Yungu·douwj▾   30% ██▍      96/320
-    ×2 xiamingyu H     16c douwj11
-       run_A42.sh  7m  2h00m
-  ▾ Yunqi·douwj▾   13% █        80/640
-       anfeng     N     30c douwj01,03–04
-       MATLAB_Job 4d21h   ∞
-       ³⁵ 韩嘉月  H    560c douwj01–10
-       F_A10_800 5h26m  ∞
+    ×2 xiamingyu H   16c  0102030405060708
+       run_A42.sh 1₆h/2₀h  0910
+  ▾ Yunqi·douwj▾   97%          620/640
+    ³⁵ 韩嘉月    H  560c  0102030405060708
+       F_A10_8…  6₃h/∞      0910
+    ×4 邵奕然    N   32c  010304
+       bc565_B3  5₉h/1₀d
 ```
 
-Each running group is two aligned lines: **line 1** count badge / user / QoS / cores / nodes (`H` = huge in amber, `N` = normal in green; others are initials), **line 2** script (job name, truncated to 10 columns with `…` when longer) / elapsed / time limit (`∞` = unlimited).  The count badge sits in the 2-column indent left of the owner column — the owner column does not move — with `×N` for a single digit and superscript digits (`³⁵`) for two digits.  Pending groups use line 1 count badge / user / QoS / cores / reason and line 2 script / limit / `queued`.  Columns are padded to the widest entry among the displayed groups so they line up in the narrow sidebar; node ranges compress their prefix (`douwj01,03–04`).
+Each running group is two aligned lines. **Line 1**: count badge / owner (8
+columns) / QoS (`H` amber, `N` green; others initials) / cores right-aligned in
+5 / node cells. **Line 2**: script (job name truncated to 8 columns with `…`) /
+`elapsed/limit` time token / node cells continuing from line 1 at the same
+column. Node cells are two-digit node numbers (`douwj01–10` → `01 02 … 10`)
+on a background shadow track (`background.raised.high`); when more than 8
+remain for line 2 they end with `…`. Time: under 1 h integer minutes (`45m`),
+under 1 d one-decimal hours with a subscript tenth (`12₁h`), otherwise
+one-decimal days (`23₁d`); `∞` is unlimited. Pending groups use line 1 count /
+owner / QoS / cores / reason and line 2 script / limit / `queued`. The count
+badge sits in the 2-column indent left of the owner (`×N`, or superscript
+digits `³⁵` for two digits).
 
 ## What it needs
 

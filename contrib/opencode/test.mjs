@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import {
   BACKOFF_MS, BAR_CELLS, BLOCKS, POLL_MS, SQUEUE_FORMAT,
-  capacityCommand, choosePartition, compressNodes, countBadge, displayWidth, fitDisplay, formatCost, formatElapsed,
+  capacityCommand, choosePartition, compressNodes, countBadge, displayWidth, fitDisplay, formatCompactTime, formatCost, formatElapsed, nodeCells,
   formatLimit, knownPartitions, loginShell, panelPaths, parseConfig, parseDefaults,
   parseElapsed, parseNodeCpus, parsePartitionList, parseSelection, parseSqueue,
   mixColor, rateFor, resolveAlias, safePartition, shellQuote, shortQos, splitBar, squeueCommand, scontrolCommand, summarize,
@@ -256,6 +256,25 @@ check("countBadge", () => {
   assert.equal(countBadge(35), "³⁵")
   assert.equal(countBadge(99), "⁹⁹")
   assert.equal(displayWidth(countBadge(35)), 2)
+})
+
+check("nodeCells", () => {
+  assert.equal(nodeCells("douwj01–10"), "01020304050607080910")
+  assert.equal(nodeCells("douwj01,03–04"), "010304")
+  assert.equal(nodeCells("intel004,006–007,010"), "04060710")
+  assert.equal(nodeCells(""), "")
+})
+
+check("formatCompactTime", () => {
+  assert.equal(formatCompactTime(null), "∞")
+  assert.equal(formatCompactTime(45 * 60), "45m")
+  assert.equal(formatCompactTime(47 * 60 + 20), "47m")
+  assert.equal(formatCompactTime(12.1 * 3600), "12₁h")
+  assert.equal(formatCompactTime(5.5 * 3600), "5₅h")
+  assert.equal(formatCompactTime(8 * 3600), "8₀h")
+  assert.equal(formatCompactTime(23.1 * 86400), "23₁d")
+  assert.equal(formatCompactTime(24 * 3600), "1₀d")
+  assert.equal(formatCompactTime(120 * 3600), "5₀d")
 })
 
 console.log(`\n${passed} checks passed`)

@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
 import {
-  BAR_CELLS, BLOCKS, countBadge, fitDisplay, mixColor, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
+  BAR_CELLS, BLOCKS, countBadge, fitDisplay, formatCompactTime, mixColor, nodeCells, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
 } from "./shared.mjs"
 
 const paths = panelPaths(homedir())
@@ -42,7 +42,9 @@ type CampusSnapshot = {
     cores: number
     qos: string
     limit: string
+    limitSeconds?: number | null
     elapsed: string
+    elapsedSeconds?: number
     nodes: string
     cost: number | null
   }>
@@ -53,6 +55,7 @@ type CampusSnapshot = {
     cores: number
     qos: string
     limit: string
+    limitSeconds?: number | null
     reason: string
   }>
   lastOkAt: number | null
@@ -113,32 +116,40 @@ function limitText(limit: string): string {
 // qos, cores, nodes); line 2 is the script/job name, elapsed, limit and spent
 // cost.  Columns are padded to the widest entry among the groups shown, so they
 // line up in the narrow sidebar.
+const OWNER_COLS = 8
+const CORES_WIDTH = 5
+const TIME_WIDTH = 9
+const NODE_COLS = 16 // 8 two-digit node cells per line
+
 function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string, string>) {
   const users = groups.map((g) => fitDisplay(resolveAlias(aliases, g.user), 8))
   const qoses = groups.map((g) => shortQos(g.qos ?? ""))
   const cores = groups.map((g) => `${g.cores}c`)
-  const nodes = groups.map((g) => g.nodes ?? "")
-  const names = groups.map((g) => fitDisplay(g.name, 10))
+  const names = groups.map((g) => fitDisplay(g.name, 8))
   const counts = groups.map((g) => countBadge(g.count))
-  const elapsed = groups.map((g) => g.elapsed ?? "?")
-  const limits = groups.map((g) => limitText(g.limit))
-  const width = {
-    qos: maxLen(qoses),
-    cores: maxLen(cores),
-    nodes: maxLen(nodes),
-    elapsed: maxLen(elapsed),
-    limit: maxLen(limits),
-  }
-  return groups.map((_, i) => ({
-    count: counts[i],
-    before: `${users[i]} `,
-    qos: qoses[i].padEnd(width.qos),
-    rawQos: qoses[i],
-    after: ` ${cores[i].padStart(width.cores)} ${nodes[i].padEnd(width.nodes)}`.trimEnd(),
-    line2: [names[i], elapsed[i].padStart(width.elapsed), limits[i].padEnd(width.limit)]
-      .join(" ")
-      .trimEnd(),
-  }))
+  const times = groups.map(
+    (g) => `${formatCompactTime(g.elapsedSeconds ?? null)}/${formatCompactTime(g.limitSeconds ?? null)}`,
+  )
+  const nodeStrings = groups.map((g) => nodeCells(g.nodes ?? ""))
+  return groups.map((_, i) => {
+    const cells = nodeStrings[i]
+    const first = cells.slice(0, NODE_COLS)
+    const rest = cells.slice(NODE_COLS)
+    let second = rest
+    if (rest.length > NODE_COLS) second = rest.slice(0, NODE_COLS - 2) + "…"
+    const afterCores = `  ${cores[i].padStart(CORES_WIDTH)}  `
+    const line2Prefix = `${names[i]} ${times[i].padEnd(TIME_WIDTH)} `
+    return {
+      count: counts[i],
+      before: `${users[i]} `,
+      qos: qoses[i],
+      rawQos: qoses[i],
+      after: first.length ? afterCores : afterCores.trimEnd(),
+      nodes1: first,
+      line2Before: second.length ? line2Prefix : line2Prefix.trimEnd(),
+      nodes2: second,
+    }
+  })
 }
 
 function layoutPending(groups: CampusSnapshot["pendingGroups"], aliases: Record<string, string>) {
@@ -146,22 +157,16 @@ function layoutPending(groups: CampusSnapshot["pendingGroups"], aliases: Record<
   const qoses = groups.map((g) => shortQos(g.qos ?? ""))
   const cores = groups.map((g) => `${g.cores}c`)
   const reasons = groups.map((g) => g.reason ?? "")
-  const names = groups.map((g) => fitDisplay(g.name, 10))
+  const names = groups.map((g) => fitDisplay(g.name, 8))
   const counts = groups.map((g) => countBadge(g.count))
-  const limits = groups.map((g) => limitText(g.limit))
-  const width = {
-    qos: maxLen(qoses),
-    cores: maxLen(cores),
-    reason: maxLen(reasons),
-    limit: maxLen(limits),
-  }
+  const times = groups.map((g) => formatCompactTime(g.limitSeconds ?? null))
   return groups.map((_, i) => ({
     count: counts[i],
     before: `${users[i]} `,
-    qos: qoses[i].padEnd(width.qos),
+    qos: qoses[i],
     rawQos: qoses[i],
-    after: ` ${cores[i].padStart(width.cores)} ${reasons[i].padEnd(width.reason)}`.trimEnd(),
-    line2: [names[i], limits[i].padEnd(width.limit), "queued"].join(" ").trimEnd(),
+    after: `  ${cores[i].padStart(CORES_WIDTH)}  ${reasons[i]}`.trimEnd(),
+    line2: `${names[i]} ${times[i].padEnd(TIME_WIDTH)} queued`,
   }))
 }
 
@@ -398,8 +403,20 @@ export default Plugin.define({
                                   <text fg={theme.text.base}>{row.before}</text>
                                   <text fg={qosColor(row.rawQos)}>{row.qos}</text>
                                   <text fg={theme.text.base}>{row.after}</text>
+                                  <Show when={row.nodes1.length > 0}>
+                                    <text fg={theme.text.base} bg={trackColor}>
+                                      {row.nodes1}
+                                    </text>
+                                  </Show>
                                 </box>
-                                <text fg={theme.text.base}>{row.line2}</text>
+                                <box flexDirection="row" gap={0}>
+                                  <text fg={theme.text.base}>{row.line2Before}</text>
+                                  <Show when={row.nodes2.length > 0}>
+                                    <text fg={theme.text.base} bg={trackColor}>
+                                      {row.nodes2}
+                                    </text>
+                                  </Show>
+                                </box>
                               </box>
                             )}
                           </For>

@@ -390,6 +390,7 @@ export function summarize(rows, capacity, rate, now) {
       cores,
       qos: joinUnique(list.map((r) => r.qos)),
       limit: formatLimit(limitOf(list)),
+      limitSeconds: limitOf(list),
       elapsed: formatElapsed(elapsedSeconds),
       elapsedSeconds,
       nodes: compressNodes(list.map((r) => r.nodelist)),
@@ -414,6 +415,7 @@ export function summarize(rows, capacity, rate, now) {
       cores: list.reduce((sum, r) => sum + r.cores, 0),
       qos: joinUnique(list.map((r) => r.qos)),
       limit: formatLimit(limitOf(list)),
+      limitSeconds: limitOf(list),
       reason: joinUnique(list.map((r) => r.reason)),
     })
   }
@@ -482,6 +484,46 @@ export function mixColor(a, b, t) {
   const k = Math.max(0, Math.min(1, t))
   const out = ca.map((v, i) => Math.round(v + (cb[i] - v) * k))
   return "#" + out.map((v) => v.toString(16).padStart(2, "0")).join("")
+}
+
+// Turn the compressed node list back into two-digit node cells, e.g.
+// "douwj01–10" -> "01020304050607080910"; a bare number after a comma inherits
+// the previous prefix.
+export function nodeCells(compressed) {
+  const out = []
+  let prefix = ""
+  for (const piece of String(compressed ?? "").split(",")) {
+    const token = piece.trim()
+    if (!token) continue
+    const match = /^(.*?)(\d+)(?:–(\d+))?$/.exec(token)
+    if (!match) continue
+    if (match[1]) prefix = match[1]
+    const start = Number(match[2])
+    const end = match[3] != null ? Number(match[3]) : start
+    for (let n = start; n <= end; n++) out.push(String(n).padStart(2, "0").slice(-2))
+  }
+  return out.join("")
+}
+
+const SUBSCRIPT_DIGITS = "₀₁₂₃₄₅₆₇₈₉"
+
+function decimalUnit(tenths, unit) {
+  const whole = Math.floor(tenths / 10)
+  const digit = tenths % 10
+  return `${whole}${SUBSCRIPT_DIGITS[digit]}${unit}`
+}
+
+// Compact elapsed/limit token: under 1 h -> integer minutes ("45m"); under 1 d
+// -> one decimal hour with a subscript tenth ("12₁h"); otherwise one decimal
+// day ("23₁d"); null -> "∞".
+export function formatCompactTime(seconds) {
+  if (seconds == null) return "∞"
+  const secs = Math.max(0, Number(seconds))
+  if (!Number.isFinite(secs)) return "∞"
+  if (secs < 3600) return `${Math.round(secs / 60)}m`
+  const hours = Math.round((secs / 3600) * 10)
+  if (secs < 86400 && hours < 240) return decimalUnit(hours, "h")
+  return decimalUnit(Math.round((secs / 86400) * 10), "d")
 }
 
 // Short QoS label for the narrow sidebar: normal -> N, huge -> H, hmem -> M;
