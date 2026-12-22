@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
 import {
-  BAR_CELLS, BLOCKS, fitDisplay, formatCost, mixColor, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
+  BAR_CELLS, BLOCKS, countBadge, fitDisplay, formatCost, mixColor, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
 } from "./shared.mjs"
 
 const paths = panelPaths(homedir())
@@ -109,10 +109,6 @@ function limitText(limit: string): string {
   return limit === "UNLIMITED" ? "∞" : limit
 }
 
-function nameWithCount(group: { name: string; count: number }): string {
-  return group.count > 1 ? `${group.name} ×${group.count}` : group.name
-}
-
 // Two aligned lines per group.  Line 1 is who runs what on which nodes (user,
 // qos, cores, nodes); line 2 is the script/job name, elapsed, limit and spent
 // cost.  Columns are padded to the widest entry among the groups shown, so they
@@ -122,7 +118,8 @@ function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string,
   const qoses = groups.map((g) => shortQos(g.qos ?? ""))
   const cores = groups.map((g) => `${g.cores}c`)
   const nodes = groups.map((g) => g.nodes ?? "")
-  const names = groups.map(nameWithCount)
+  const names = groups.map((g) => g.name)
+  const counts = groups.map((g) => countBadge(g.count))
   const elapsed = groups.map((g) => g.elapsed ?? "?")
   const limits = groups.map((g) => limitText(g.limit))
   const costs = groups.map((g) => formatCost(g.cost))
@@ -136,6 +133,7 @@ function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string,
     cost: maxLen(costs),
   }
   return groups.map((_, i) => ({
+    count: counts[i],
     before: `${users[i]} `,
     qos: qoses[i].padEnd(width.qos),
     rawQos: qoses[i],
@@ -151,7 +149,8 @@ function layoutPending(groups: CampusSnapshot["pendingGroups"], aliases: Record<
   const qoses = groups.map((g) => shortQos(g.qos ?? ""))
   const cores = groups.map((g) => `${g.cores}c`)
   const reasons = groups.map((g) => g.reason ?? "")
-  const names = groups.map(nameWithCount)
+  const names = groups.map((g) => g.name)
+  const counts = groups.map((g) => countBadge(g.count))
   const limits = groups.map((g) => limitText(g.limit))
   const width = {
     qos: maxLen(qoses),
@@ -161,6 +160,7 @@ function layoutPending(groups: CampusSnapshot["pendingGroups"], aliases: Record<
     limit: maxLen(limits),
   }
   return groups.map((_, i) => ({
+    count: counts[i],
     before: `${users[i]} `,
     qos: qoses[i].padEnd(width.qos),
     rawQos: qoses[i],
@@ -397,7 +397,8 @@ export default Plugin.define({
                           <For each={shownRunning()}>
                             {(row) => (
                               <box flexDirection="column" marginBottom={1}>
-                                <box flexDirection="row" gap={0}>
+                                <box flexDirection="row" gap={0} marginLeft={-2}>
+                                  <text fg={theme.text.muted}>{row.count}</text>
                                   <text fg={theme.text.base}>{row.before}</text>
                                   <text fg={qosColor(row.rawQos)}>{row.qos}</text>
                                   <text fg={theme.text.base}>{row.after}</text>
@@ -414,7 +415,8 @@ export default Plugin.define({
                           <For each={shownPending()}>
                             {(row) => (
                               <box flexDirection="column" marginBottom={1}>
-                                <box flexDirection="row" gap={0}>
+                                <box flexDirection="row" gap={0} marginLeft={-2}>
+                                  <text fg={theme.text.muted}>{row.count}</text>
                                   <text fg={theme.text.muted}>{row.before}</text>
                                   <text fg={qosColor(row.rawQos)}>{row.qos}</text>
                                   <text fg={theme.text.muted}>{row.after}</text>

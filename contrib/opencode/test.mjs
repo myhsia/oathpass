@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import {
   BACKOFF_MS, BAR_CELLS, BLOCKS, POLL_MS, SQUEUE_FORMAT,
-  capacityCommand, choosePartition, compressNodes, displayWidth, fitDisplay, formatCost, formatElapsed,
+  capacityCommand, choosePartition, compressNodes, countBadge, displayWidth, fitDisplay, formatCost, formatElapsed,
   formatLimit, knownPartitions, loginShell, panelPaths, parseConfig, parseDefaults,
   parseElapsed, parseNodeCpus, parsePartitionList, parseSelection, parseSqueue,
   mixColor, rateFor, resolveAlias, safePartition, shellQuote, shortQos, splitBar, squeueCommand, scontrolCommand, summarize,
@@ -245,6 +245,15 @@ check("shortQos", () => {
   assert.equal(shortQos("gpu-huge"), "GH")
   assert.equal(shortQos("normal/huge"), "N/H")
   assert.equal(shortQos(""), "?")
+})
+
+check("countBadge", () => {
+  assert.equal(countBadge(1), "  ")
+  assert.equal(countBadge(6), "×6")
+  assert.equal(countBadge(9), "×9")
+  assert.equal(countBadge(35), "³⁵")
+  assert.equal(countBadge(99), "⁹⁹")
+  assert.equal(displayWidth(countBadge(35)), 2)
 })
 
 console.log(`\n${passed} checks passed`)

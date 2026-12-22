@@ -28,6 +28,17 @@ export function panelPaths(home) {
 }
 
 
+// Count badge for the first line left of the owner column.  Only two terminal
+// columns are available before the alias (the name column must not move), so a
+// single digit is "×N" and a two-digit count uses superscript digits
+// (35 -> "³⁵"); count 1 has no badge.
+export function countBadge(count) {
+  if (!(count > 1)) return "  "
+  if (count < 10) return `×${count}`
+  const sup = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+  return [...String(count)].map((d) => sup[Number(d)] ?? d).join("")
+}
+
 // ------------------------------------------------------------- display width
 // A CJK character takes two terminal columns; the alias column is 8 columns
 // wide (at most four CJK characters).
