@@ -20,10 +20,76 @@ export function panelPaths(home) {
     config: join(home, ".config/oathpass/config.json"),
     rates: join(home, ".config/opencode/hpc-rates.json"),
     defaults: join(home, ".config/opencode/hpc-default"),
+    names: join(home, ".config/opencode/hpc-names.json"),
     cache: join(home, ".cache/opencode/hpc-usage.json"),
     selection: join(home, ".cache/opencode/hpc-selection.json"),
     refresh: join(home, ".cache/opencode/hpc-refresh"),
   }
+}
+
+
+// ------------------------------------------------------------- display width
+// A CJK character takes two terminal columns; the alias column is 8 columns
+// wide (at most four CJK characters).
+
+function charWidth(ch) {
+  const cp = ch.codePointAt(0)
+  if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f)) return 0
+  if (
+    (cp >= 0x0300 && cp <= 0x036f) ||
+    (cp >= 0x1ab0 && cp <= 0x1aff) ||
+    (cp >= 0x1dc0 && cp <= 0x1dff) ||
+    (cp >= 0x20d0 && cp <= 0x20ff) ||
+    (cp >= 0xfe20 && cp <= 0xfe2f)
+  )
+    return 0
+  if (
+    (cp >= 0x1100 && cp <= 0x115f) ||
+    (cp >= 0x2e80 && cp <= 0xa4cf) ||
+    (cp >= 0xac00 && cp <= 0xd7a3) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0xfe30 && cp <= 0xfe4f) ||
+    (cp >= 0xff00 && cp <= 0xff60) ||
+    (cp >= 0xffe0 && cp <= 0xffe6) ||
+    (cp >= 0x1f300 && cp <= 0x1faff) ||
+    (cp >= 0x20000 && cp <= 0x3fffd)
+  )
+    return 2
+  return 1
+}
+
+export function displayWidth(text) {
+  let width = 0
+  for (const ch of String(text ?? "")) width += charWidth(ch)
+  return width
+}
+
+// Fit to exactly `width` terminal columns: pad with spaces, or truncate at a
+// character boundary with an ellipsis when too long.
+export function fitDisplay(text, width) {
+  const raw = String(text ?? "")
+  const current = displayWidth(raw)
+  if (current <= width) return raw + " ".repeat(width - current)
+  const limit = width - 1
+  let out = ""
+  let used = 0
+  for (const ch of raw) {
+    const w = charWidth(ch)
+    if (used + w > limit) break
+    out += ch
+    used += w
+  }
+  out += "…"
+  used += 1
+  return out + " ".repeat(Math.max(0, width - used))
+}
+
+// The local alias list (hpc-names.json) maps username -> Chinese name; anyone
+// not in it keeps the HPC username.
+export function resolveAlias(names, username) {
+  const alias = names && typeof names === "object" ? names[username] : null
+  if (typeof alias === "string" && alias.trim()) return alias.trim()
+  return username
 }
 
 // ---------------------------------------------------------------- config files

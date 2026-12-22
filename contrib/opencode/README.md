@@ -54,6 +54,15 @@ Add this directory to the `plugins` list in `~/.config/opencode/opencode.json`:
 local directories). Loading it adds both parts — the server that polls and the
 TUI that draws.
 
+## Names column (optional local aliases)
+
+The first column is the job owner.  If a local, untracked file
+`~/.config/opencode/hpc-names.json` maps an HPC username to a Chinese name
+(`{"someone": "某人"}`), that alias is shown instead; usernames without an entry
+fall back to the HPC username.  The column is exactly 8 terminal columns wide
+(at most four CJK characters; longer entries are truncated with `…`).  The file
+is machine-local — like the key — and is not part of the repository.
+
 ## How the connection is kept — and why it is cheap
 
 The server part runs once inside the OpenCode background service. At startup it

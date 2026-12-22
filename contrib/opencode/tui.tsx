@@ -13,7 +13,9 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
-import { BAR_CELLS, BLOCKS, formatCost, mixColor, panelPaths, parseSelection, splitBar } from "./shared.mjs"
+import {
+  BAR_CELLS, BLOCKS, fitDisplay, formatCost, mixColor, panelPaths, parseSelection, resolveAlias, splitBar,
+} from "./shared.mjs"
 
 const paths = panelPaths(homedir())
 const MAX_RUNNING = 6
@@ -66,6 +68,16 @@ function readSnapshot(): { updatedAt: number; campuses: Record<string, CampusSna
   }
 }
 
+function readAliases(): Record<string, string> {
+  try {
+    const value = JSON.parse(readFileSync(paths.names, "utf8"))
+    if (value && typeof value === "object" && !Array.isArray(value)) return value
+  } catch {
+    // no local alias list: usernames are shown unchanged
+  }
+  return {}
+}
+
 async function writeSelection(campus: string, partition: string): Promise<void> {
   let current: Record<string, string> = {}
   try {
@@ -105,8 +117,8 @@ function nameWithCount(group: { name: string; count: number }): string {
 // qos, cores, nodes); line 2 is the script/job name, elapsed, limit and spent
 // cost.  Columns are padded to the widest entry among the groups shown, so they
 // line up in the narrow sidebar.
-function layoutRunning(groups: CampusSnapshot["groups"]) {
-  const users = groups.map((g) => g.user)
+function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string, string>) {
+  const users = groups.map((g) => fitDisplay(resolveAlias(aliases, g.user), 8))
   const qoses = groups.map((g) => g.qos ?? "")
   const cores = groups.map((g) => `${g.cores}c`)
   const nodes = groups.map((g) => g.nodes ?? "")
@@ -115,7 +127,6 @@ function layoutRunning(groups: CampusSnapshot["groups"]) {
   const limits = groups.map((g) => limitText(g.limit))
   const costs = groups.map((g) => formatCost(g.cost))
   const width = {
-    user: maxLen(users),
     qos: maxLen(qoses),
     cores: maxLen(cores),
     nodes: maxLen(nodes),
@@ -125,7 +136,7 @@ function layoutRunning(groups: CampusSnapshot["groups"]) {
     cost: maxLen(costs),
   }
   return groups.map((_, i) => ({
-    line1: [users[i].padEnd(width.user), qoses[i].padEnd(width.qos), cores[i].padStart(width.cores), nodes[i].padEnd(width.nodes)]
+    line1: [users[i], qoses[i].padEnd(width.qos), cores[i].padStart(width.cores), nodes[i].padEnd(width.nodes)]
       .join(" ")
       .trimEnd(),
     line2: [names[i].padEnd(width.name), elapsed[i].padStart(width.elapsed), limits[i].padEnd(width.limit), costs[i].padStart(width.cost)]
@@ -134,15 +145,14 @@ function layoutRunning(groups: CampusSnapshot["groups"]) {
   }))
 }
 
-function layoutPending(groups: CampusSnapshot["pendingGroups"]) {
-  const users = groups.map((g) => g.user)
+function layoutPending(groups: CampusSnapshot["pendingGroups"], aliases: Record<string, string>) {
+  const users = groups.map((g) => fitDisplay(resolveAlias(aliases, g.user), 8))
   const qoses = groups.map((g) => g.qos ?? "")
   const cores = groups.map((g) => `${g.cores}c`)
   const reasons = groups.map((g) => g.reason ?? "")
   const names = groups.map(nameWithCount)
   const limits = groups.map((g) => limitText(g.limit))
   const width = {
-    user: maxLen(users),
     qos: maxLen(qoses),
     cores: maxLen(cores),
     reason: maxLen(reasons),
@@ -150,7 +160,7 @@ function layoutPending(groups: CampusSnapshot["pendingGroups"]) {
     limit: maxLen(limits),
   }
   return groups.map((_, i) => ({
-    line1: [users[i].padEnd(width.user), qoses[i].padEnd(width.qos), cores[i].padStart(width.cores), reasons[i].padEnd(width.reason)]
+    line1: [users[i], qoses[i].padEnd(width.qos), cores[i].padStart(width.cores), reasons[i].padEnd(width.reason)]
       .join(" ")
       .trimEnd(),
     line2: [names[i].padEnd(width.name), limits[i].padEnd(width.limit), "queued"].join(" ").trimEnd(),
@@ -247,6 +257,7 @@ export default Plugin.define({
       const theme = ctx.theme
       try { writeFileSync("/private/var/folders/x6/j5n4d2x16kvfbpw_fg2d6wn00000gn/T/opencode/theme.json", JSON.stringify({ theme })) } catch {}
       const [snapshot, setSnapshot] = createSignal(readSnapshot())
+      const [aliases, setAliases] = createSignal(readAliases())
       const [clock, setClock] = createSignal(Date.now())
 
       const timer = setInterval(() => {
@@ -254,6 +265,8 @@ export default Plugin.define({
         const next = readSnapshot()
         if (next && next.updatedAt !== snapshot()?.updatedAt) setSnapshot(next)
         else if (!snapshot() && next) setSnapshot(next)
+        const nextAliases = readAliases()
+        if (JSON.stringify(nextAliases) !== JSON.stringify(aliases())) setAliases(nextAliases)
       }, 2000)
       onCleanup(() => clearInterval(timer))
 
@@ -305,8 +318,8 @@ export default Plugin.define({
                   }
                   const since = () =>
                     meta.lastPollAt ? Math.max(0, Math.round((clock() - meta.lastPollAt) / 1000)) : null
-                  const shownRunning = layoutRunning((meta.groups ?? []).slice(0, MAX_RUNNING))
-                  const shownPending = layoutPending((meta.pendingGroups ?? []).slice(0, MAX_PENDING))
+                  const shownRunning = layoutRunning((meta.groups ?? []).slice(0, MAX_RUNNING), aliases())
+                  const shownPending = layoutPending((meta.pendingGroups ?? []).slice(0, MAX_PENDING), aliases())
                   return (
                     <box flexDirection="column">
                       <box flexDirection="row" gap={1}>

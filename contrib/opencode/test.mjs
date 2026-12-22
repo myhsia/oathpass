@@ -3,10 +3,10 @@
 import assert from "node:assert/strict"
 import {
   BACKOFF_MS, BAR_CELLS, BLOCKS, POLL_MS, SQUEUE_FORMAT,
-  capacityCommand, choosePartition, compressNodes, formatCost, formatElapsed,
+  capacityCommand, choosePartition, compressNodes, displayWidth, fitDisplay, formatCost, formatElapsed,
   formatLimit, knownPartitions, loginShell, panelPaths, parseConfig, parseDefaults,
   parseElapsed, parseNodeCpus, parsePartitionList, parseSelection, parseSqueue,
-  mixColor, rateFor, safePartition, shellQuote, splitBar, squeueCommand, scontrolCommand, summarize,
+  mixColor, rateFor, resolveAlias, safePartition, shellQuote, splitBar, squeueCommand, scontrolCommand, summarize,
 } from "./shared.mjs"
 
 let passed = 0
@@ -213,6 +213,27 @@ check("mixColor", () => {
   assert.equal(mixColor("rgb(10, 20, 30)", "rgb(10, 20, 30)", 0.5), "#0a141e")
   assert.equal(mixColor("not-a-colour", "#ffffff", 0.5), null)
   assert.equal(mixColor({ buffer: { 0: 0, 1: 0, 2: 0, 3: 255 } }, { buffer: { 0: 255, 1: 255, 2: 255, 3: 255 } }, 0.5), "#808080")
+})
+
+check("display width, fitting and aliases", () => {
+  assert.equal(displayWidth("abc"), 3)
+  assert.equal(displayWidth("夏明宇"), 6)
+  assert.equal(displayWidth("a夏b"), 4)
+  assert.equal(displayWidth("韩嘉月"), 6)
+  assert.equal(fitDisplay("夏明宇", 8), "夏明宇  ")
+  assert.equal(displayWidth(fitDisplay("夏明宇", 8)), 8)
+  assert.equal(fitDisplay("xiamingyu", 8), "xiaming…")
+  assert.equal(displayWidth(fitDisplay("xiamingyu", 8)), 8)
+  assert.equal(fitDisplay("四个汉字", 8), "四个汉字")
+  assert.equal(fitDisplay("五个汉字名", 8), "五个汉… ")
+  assert.equal(displayWidth(fitDisplay("五个汉字名", 8)), 8)
+  assert.equal(fitDisplay("ab", 8), "ab      ")
+  const names = { xiamingyu: "夏明宇", anfeng: "安丰", vahid: "  " }
+  assert.equal(resolveAlias(names, "xiamingyu"), "夏明宇")
+  assert.equal(resolveAlias(names, "anfeng"), "安丰")
+  assert.equal(resolveAlias(names, "someone"), "someone")
+  assert.equal(resolveAlias(names, "vahid"), "vahid")
+  assert.equal(resolveAlias(null, "xiamingyu"), "xiamingyu")
 })
 
 console.log(`\n${passed} checks passed`)
