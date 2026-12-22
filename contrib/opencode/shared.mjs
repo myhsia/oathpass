@@ -367,14 +367,39 @@ export function splitBar(percent, cells = BAR_CELLS) {
   const clamped = percent == null ? 0 : Math.max(0, Math.min(100, percent))
   const eighths = Math.round((clamped / 100) * cells * 8)
   const full = Math.floor(eighths / 8)
-  const remainder = eighths % 8
-  const partial = remainder ? BLOCKS[remainder] : ""
-  return {
-    full: "█".repeat(full),
-    partial,
-    filled: "█".repeat(full) + partial,
-    emptyCells: cells - full - (remainder ? 1 : 0),
+  const fraction = eighths % 8
+  return { full, fraction, emptyCells: cells - full - (fraction ? 1 : 0) }
+}
+
+function parseColor(text) {
+  // OpenCode theme tokens arrive as { buffer: { 0: r, 1: g, 2: b, 3: a } }.
+  if (text && typeof text === "object" && text.buffer) {
+    const b = text.buffer
+    if (b[0] != null && b[1] != null && b[2] != null) return [Number(b[0]), Number(b[1]), Number(b[2])]
+    return null
   }
+  if (typeof text !== "string") return null
+  const value = text.trim()
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(value)
+  if (hex) {
+    let digits = hex[1]
+    if (digits.length === 3) digits = [...digits].map((c) => c + c).join("")
+    return [0, 2, 4].map((i) => parseInt(digits.slice(i, i + 2), 16))
+  }
+  const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(value)
+  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
+  return null
+}
+
+// Blend two theme colours: t=0 gives a, t=1 gives b.  Returns null if either
+// colour is not parseable, so the caller can choose a fallback.
+export function mixColor(a, b, t) {
+  const ca = parseColor(a)
+  const cb = parseColor(b)
+  if (!ca || !cb) return null
+  const k = Math.max(0, Math.min(1, t))
+  const out = ca.map((v, i) => Math.round(v + (cb[i] - v) * k))
+  return "#" + out.map((v) => v.toString(16).padStart(2, "0")).join("")
 }
 
 export function formatCost(value) {

@@ -10,10 +10,10 @@
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
-import { readFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
-import { BAR_CELLS, formatCost, panelPaths, parseSelection, splitBar } from "./shared.mjs"
+import { BAR_CELLS, BLOCKS, formatCost, mixColor, panelPaths, parseSelection, splitBar } from "./shared.mjs"
 
 const paths = panelPaths(homedir())
 const MAX_RUNNING = 6
@@ -245,6 +245,7 @@ export default Plugin.define({
     }) {
       const ctx = usePlugin()
       const theme = ctx.theme
+      try { writeFileSync("/private/var/folders/x6/j5n4d2x16kvfbpw_fg2d6wn00000gn/T/opencode/theme.json", JSON.stringify({ theme })) } catch {}
       const [snapshot, setSnapshot] = createSignal(readSnapshot())
       const [clock, setClock] = createSignal(Date.now())
 
@@ -290,11 +291,17 @@ export default Plugin.define({
                 {([name, meta]) => {
                   const collapsed = () => props.view.collapsed?.[name] === true
                   const bar = () => splitBar(meta.percent)
+                  const trackColor = theme.background.raised.high
                   const barColor = () => {
                     if (meta.percent == null) return theme.text.muted
                     if (meta.percent >= 90) return theme.text.feedback.error.base
                     if (meta.percent >= 60) return theme.text.feedback.warning.base
                     return theme.text.feedback.success.base
+                  }
+                  const boundaryBg = () => {
+                    const b = bar()
+                    if (!b.fraction) return null
+                    return mixColor(trackColor, barColor(), b.fraction / 8)
                   }
                   const since = () =>
                     meta.lastPollAt ? Math.max(0, Math.round((clock() - meta.lastPollAt) / 1000)) : null
@@ -316,15 +323,16 @@ export default Plugin.define({
                           </text>
                         </box>
                         <box flexDirection="row" gap={0} width={BAR_CELLS} flexShrink={0}>
-                          <Show when={bar().filled.length > 0}>
-                            <text fg={barColor()} bg={theme.background.raised.high}>
-                              {bar().filled}
+                          <Show when={bar().full > 0}>
+                            <text bg={barColor()}>{" ".repeat(bar().full)}</text>
+                          </Show>
+                          <Show when={bar().fraction > 0}>
+                            <text fg={barColor()} bg={boundaryBg() ?? trackColor}>
+                              {boundaryBg() ? " " : BLOCKS[bar().fraction]}
                             </text>
                           </Show>
                           <Show when={bar().emptyCells > 0}>
-                            <text bg={theme.background.raised.high}>
-                              {" ".repeat(bar().emptyCells)}
-                            </text>
+                            <text bg={trackColor}>{" ".repeat(bar().emptyCells)}</text>
                           </Show>
                         </box>
                         <text fg={theme.text.muted}>

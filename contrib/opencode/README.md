@@ -2,7 +2,7 @@
 
 An optional OpenCode plugin (server + TUI parts) that adds an **HPC** section to
 the session sidebar: per campus, the occupancy of the selected partition (cores
-allocated / capacity, with an eighth-block bar whose unfilled cells (and the right of a partial block) are a background-coloured shadow track), the running jobs grouped by user and
+allocated / capacity, with a cell-painted bar: full cells use the bar colour as background, the boundary cell blends the bar colour toward the shadow track, and empty cells use the shadow track — every cell is the same full height), the running jobs grouped by user and
 name (QoS, name, time limit, elapsed, cores, nodes, cost spent so far), the
 queued jobs with their reason, and a cost line.
 
