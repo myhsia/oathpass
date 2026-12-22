@@ -1,7 +1,7 @@
 // Server half of the HPC sidebar panel.
 //
 // Runs once inside the OpenCode server: it keeps each campus's oathpass master
-// connection, polls the chosen partition every 5 min over that already
+// connection, polls the chosen partition every 2 min over that already
 // authenticated connection, and writes one snapshot for the TUI half to read.
 //
 // The master is the only thing that ever authenticates (one OTP per campus when
