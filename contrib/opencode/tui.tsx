@@ -13,7 +13,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
-import { formatCost, panelPaths, parseSelection, splitBar } from "./shared.mjs"
+import { BAR_CELLS, formatCost, panelPaths, parseSelection, splitBar } from "./shared.mjs"
 
 const paths = panelPaths(homedir())
 const MAX_RUNNING = 6
@@ -315,12 +315,9 @@ export default Plugin.define({
                             {`${meta.percent == null ? "?" : meta.percent}%`}
                           </text>
                         </box>
-                        <box flexDirection="row" gap={0}>
+                        <box flexDirection="row" width={BAR_CELLS} flexShrink={0}>
                           <Show when={bar().filled.length > 0}>
                             <text fg={barColor()}>{bar().filled}</text>
-                          </Show>
-                          <Show when={bar().empty.length > 0}>
-                            <text fg={theme.text.muted}>{bar().empty}</text>
                           </Show>
                         </box>
                         <text fg={theme.text.muted}>

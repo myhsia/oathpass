@@ -361,10 +361,15 @@ export function summarize(rows, capacity, rate, now) {
   }
 }
 
+export const BLOCKS = [" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"]
+
 export function splitBar(percent, cells = BAR_CELLS) {
   const clamped = percent == null ? 0 : Math.max(0, Math.min(100, percent))
-  const filled = Math.min(cells, Math.floor((clamped / 100) * cells))
-  return { filled: "█".repeat(filled), empty: "░".repeat(cells - filled) }
+  const eighths = Math.round((clamped / 100) * cells * 8)
+  const full = Math.floor(eighths / 8)
+  const remainder = eighths % 8
+  const filled = "█".repeat(full) + (remainder ? BLOCKS[remainder] : "")
+  return { filled, empty: " ".repeat(cells - full - (remainder ? 1 : 0)) }
 }
 
 export function formatCost(value) {

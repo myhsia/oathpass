@@ -2,7 +2,7 @@
 //   BUN_BE_BUN=1 opencode contrib/opencode/test.mjs
 import assert from "node:assert/strict"
 import {
-  BACKOFF_MS, BAR_CELLS, POLL_MS, SQUEUE_FORMAT,
+  BACKOFF_MS, BAR_CELLS, BLOCKS, POLL_MS, SQUEUE_FORMAT,
   capacityCommand, choosePartition, compressNodes, formatCost, formatElapsed,
   formatLimit, knownPartitions, loginShell, panelPaths, parseConfig, parseDefaults,
   parseElapsed, parseNodeCpus, parsePartitionList, parseSelection, parseSqueue,
@@ -190,10 +190,13 @@ check("summarize: occupancy, grouping, pending, cost", () => {
 })
 
 check("splitBar and formatCost", () => {
-  assert.deepEqual(splitBar(97), { filled: "███████", empty: "░" })
+  assert.equal(BLOCKS.length, 9)
+  assert.deepEqual(splitBar(97), { filled: "███████▊", empty: "" })
   assert.deepEqual(splitBar(100), { filled: "████████", empty: "" })
-  assert.deepEqual(splitBar(0), { filled: "", empty: "░░░░░░░░" })
-  assert.deepEqual(splitBar(null), { filled: "", empty: "░░░░░░░░" })
+  assert.deepEqual(splitBar(50), { filled: "████", empty: "    " })
+  assert.deepEqual(splitBar(5), { filled: "▍", empty: "       " })
+  assert.deepEqual(splitBar(0), { filled: "", empty: "        " })
+  assert.deepEqual(splitBar(null), { filled: "", empty: "        " })
   assert.equal(formatCost(0), "¥0.00")
   assert.equal(formatCost(null), "unknown")
   assert.equal(formatCost(1.5), "¥1.50")
