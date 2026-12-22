@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import {
   BACKOFF_MS, BAR_CELLS, BLOCKS, POLL_MS, SQUEUE_FORMAT,
-  capacityCommand, choosePartition, compressNodes, countBadge, displayWidth, fitDisplay, formatCompactTime, formatCost, formatElapsed, nodeCells,
+  capacityCommand, choosePartition, classifyNodes, compressNodes, countBadge, displayWidth, fitDisplay, formatCompactTime, formatCost, formatElapsed, nodeCells, nodeRuns,
   formatLimit, knownPartitions, loginShell, panelPaths, parseConfig, parseDefaults,
   parseElapsed, parseNodeCpus, parsePartitionList, parseSelection, parseSqueue,
   mixColor, rateFor, resolveAlias, safePartition, shellQuote, shortQos, splitBar, squeueCommand, scontrolCommand, summarize,
@@ -86,7 +86,7 @@ check("commands pass through bash -lc and validate the partition", () => {
   assert.ok(sq.startsWith("bash -lc 'squeue -p douwj -t RUNNING,PENDING -h -o \""))
   assert.ok(sq.includes(SQUEUE_FORMAT))
   assert.ok(scontrolCommand().startsWith("bash -lc 'scontrol show partition -o'"))
-  assert.ok(capacityCommand("test-intel").includes('sinfo -p test-intel -h -N -o "%c"'))
+  assert.ok(capacityCommand("test-intel").includes('sinfo -p test-intel -h -N -o "%N|%c"'))
   assert.throws(() => safePartition("a; rm -rf ~"))
   assert.throws(() => squeueCommand("a' b"))
 })
@@ -134,8 +134,13 @@ check("parseSqueue", () => {
 check("parsePartitionList / parseNodeCpus", () => {
   const partition = "PartitionName=douwj AllowGroups=douwenjie,hpc AllowQos=normal,huge TotalCPUs=640 State=UP PartitionName=test AllowGroups=hpc"
   assert.deepEqual(parsePartitionList(partition), ["douwj", "test"])
-  assert.deepEqual(parseNodeCpus("64\n64\n64\n64\n64\n"), { capacity: 320, nodes: 5 })
-  assert.deepEqual(parseNodeCpus(""), { capacity: 0, nodes: 0 })
+  assert.deepEqual(parseNodeCpus("64\n64\n64\n64\n64\n"), { capacity: 320, nodes: 5, nodeNames: [] })
+  assert.deepEqual(parseNodeCpus("douwj01|64\ndouwj02|64\n"), {
+    capacity: 128,
+    nodes: 2,
+    nodeNames: ["douwj01", "douwj02"],
+  })
+  assert.deepEqual(parseNodeCpus(""), { capacity: 0, nodes: 0, nodeNames: [] })
 })
 
 check("compressNodes", () => {
@@ -275,6 +280,28 @@ check("formatCompactTime", () => {
   assert.equal(formatCompactTime(23.1 * 86400), "23₁d")
   assert.equal(formatCompactTime(24 * 3600), "1₀d")
   assert.equal(formatCompactTime(120 * 3600), "5₀d")
+})
+
+check("classifyNodes / nodeRuns", () => {
+  const partition = Array.from({ length: 10 }, (_, i) => `douwj${String(i + 1).padStart(2, "0")}`)
+  const cells = classifyNodes(partition, "douwj01,03–04")
+  assert.equal(cells.length, 10)
+  assert.deepEqual(
+    cells.map((c) => (c.used ? "1" : "0")).join(""),
+    "1011000000",
+  )
+  assert.deepEqual(nodeRuns(cells), [
+    { text: "01", used: true },
+    { text: "02", used: false },
+    { text: "0304", used: true },
+    { text: "050607080910", used: false },
+  ])
+  // no partition list: only used nodes, all marked used
+  const fallback = classifyNodes(null, "douwj01,03")
+  assert.deepEqual(fallback, [
+    { cell: "01", used: true },
+    { cell: "03", used: true },
+  ])
 })
 
 console.log(`\n${passed} checks passed`)

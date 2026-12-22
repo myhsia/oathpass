@@ -22,9 +22,11 @@ Each running group is two aligned lines. **Line 1**: count badge / owner (8
 columns) / QoS (`H` amber, `N` green; others initials) / cores right-aligned in
 5 / node cells. **Line 2**: script (job name truncated to 8 columns with `…`) /
 `elapsed/limit` time token / node cells continuing from line 1 at the same
-column. Node cells are two-digit node numbers (`douwj01–10` → `01 02 … 10`)
-on a background shadow track (`background.raised.high`); when more than 8
-remain for line 2 they end with `…`. Time: under 1 h integer minutes (`45m`),
+column. Node cells are the partition's nodes as two-digit numbers (`douwj01–10` →
+`01 02 … 10`): cells used by this job group are bright on the background
+shadow track (`background.raised.high`), the partition's unoccupied cells are
+faded (`theme.text.muted`); when more than 8 remain for line 2 they end with
+`…`. Time: under 1 h integer minutes (`45m`),
 under 1 d one-decimal hours with a subscript tenth (`12₁h`), otherwise
 one-decimal days (`23₁d`); `∞` is unlimited. Pending groups use line 1 count /
 owner / QoS / cores / reason and line 2 script / limit / `queued`. The count

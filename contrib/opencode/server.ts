@@ -48,7 +48,7 @@ type Runtime = {
   partition: string | null
   partitions: string[] | null
   partitionsAt: number
-  capacity: { partition: string; value: number | null; nodes: number; at: number } | null
+  capacity: { partition: string; value: number | null; nodes: number; nodeNames?: string[]; at: number } | null
   status: "ok" | "disconnected"
   error: string | null
   last: any
@@ -289,7 +289,7 @@ async function queryCampus(c: Runtime): Promise<void> {
   if (!c.capacity || c.capacity.partition !== partition || Date.now() - c.capacity.at > 600_000) {
     const parsed = parseNodeCpus(await remote(c, capacityCommand(partition)))
     if (parsed.capacity > 0) {
-      c.capacity = { partition, value: parsed.capacity, nodes: parsed.nodes, at: Date.now() }
+      c.capacity = { partition, value: parsed.capacity, nodes: parsed.nodes, nodeNames: parsed.nodeNames, at: Date.now() }
     }
   }
 
@@ -405,6 +405,7 @@ function campusSnapshot(c: Runtime): any {
     partition: c.partition ?? base.partition ?? null,
     partitions: c.partitions ?? base.partitions ?? [],
     nodes: c.capacity?.nodes ?? null,
+    nodeNames: c.capacity?.nodeNames ?? [],
     port: c.port,
     lastOkAt: c.lastOkAt,
     lastPollAt: c.lastPollAt,
@@ -444,7 +445,13 @@ function reconcile(campuses: CampusDef[]): Runtime[] {
         runtime.port = Number.isInteger(priorPort) && priorPort > 0 ? priorPort : null
         runtime.capacity =
           typeof prior.capacity === "number"
-            ? { partition: prior.partition ?? "", value: prior.capacity, nodes: prior.nodes ?? 0, at: 0 }
+            ? {
+                partition: prior.partition ?? "",
+                value: prior.capacity,
+                nodes: prior.nodes ?? 0,
+                nodeNames: Array.isArray(prior.nodeNames) ? prior.nodeNames : [],
+                at: 0,
+              }
             : null
         runtime.lastOkAt = typeof prior.lastOkAt === "number" ? prior.lastOkAt : null
         runtime.lastPollAt = typeof prior.lastPollAt === "number" ? prior.lastPollAt : null

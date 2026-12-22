@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
 import {
-  BAR_CELLS, BLOCKS, countBadge, fitDisplay, formatCompactTime, mixColor, nodeCells, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
+  BAR_CELLS, BLOCKS, classifyNodes, countBadge, fitDisplay, formatCompactTime, mixColor, nodeRuns, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
 } from "./shared.mjs"
 
 const paths = panelPaths(homedir())
@@ -27,6 +27,7 @@ type CampusSnapshot = {
   error: string | null
   partition: string | null
   partitions: string[]
+  nodeNames?: string[]
   capacity: number | null
   rate: number | null
   runningCount: number
@@ -119,9 +120,13 @@ function limitText(limit: string): string {
 const OWNER_COLS = 8
 const CORES_WIDTH = 5
 const TIME_WIDTH = 9
-const NODE_COLS = 16 // 8 two-digit node cells per line
+const CELLS_PER_LINE = 8 // two-digit node cells per line (16 columns)
 
-function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string, string>) {
+function layoutRunning(
+  groups: CampusSnapshot["groups"],
+  aliases: Record<string, string>,
+  partitionNodes: string[] = [],
+) {
   const users = groups.map((g) => fitDisplay(resolveAlias(aliases, g.user), 8))
   const qoses = groups.map((g) => shortQos(g.qos ?? ""))
   const cores = groups.map((g) => `${g.cores}c`)
@@ -130,13 +135,15 @@ function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string,
   const times = groups.map(
     (g) => `${formatCompactTime(g.elapsedSeconds ?? null)}/${formatCompactTime(g.limitSeconds ?? null)}`,
   )
-  const nodeStrings = groups.map((g) => nodeCells(g.nodes ?? ""))
   return groups.map((_, i) => {
-    const cells = nodeStrings[i]
-    const first = cells.slice(0, NODE_COLS)
-    const rest = cells.slice(NODE_COLS)
-    let second = rest
-    if (rest.length > NODE_COLS) second = rest.slice(0, NODE_COLS - 2) + "…"
+    const cells = classifyNodes(partitionNodes, groups[i].nodes ?? "")
+    const first = nodeRuns(cells.slice(0, CELLS_PER_LINE))
+    let restCells = cells.slice(CELLS_PER_LINE, CELLS_PER_LINE * 2)
+    if (cells.length > CELLS_PER_LINE * 2) {
+      restCells = restCells.slice(0, CELLS_PER_LINE - 1)
+      restCells.push({ cell: "…", used: false })
+    }
+    const second = nodeRuns(restCells)
     const afterCores = `  ${cores[i].padStart(CORES_WIDTH)}  `
     const line2Prefix = `${names[i]} ${times[i].padEnd(TIME_WIDTH)} `
     return {
@@ -348,7 +355,7 @@ export default Plugin.define({
                     return mixColor(trackColor, barColor(), b.fraction / 8)
                   }
                   const shownRunning = () =>
-                    layoutRunning((meta.groups ?? []).slice(0, MAX_RUNNING), aliases())
+                    layoutRunning((meta.groups ?? []).slice(0, MAX_RUNNING), aliases(), meta.nodeNames ?? [])
                   const shownPending = () =>
                     layoutPending((meta.pendingGroups ?? []).slice(0, MAX_PENDING), aliases())
                   return (
@@ -403,19 +410,29 @@ export default Plugin.define({
                                   <text fg={theme.text.base}>{row.before}</text>
                                   <text fg={qosColor(row.rawQos)}>{row.qos}</text>
                                   <text fg={theme.text.base}>{row.after}</text>
-                                  <Show when={row.nodes1.length > 0}>
-                                    <text fg={theme.text.base} bg={trackColor}>
-                                      {row.nodes1}
-                                    </text>
-                                  </Show>
+                                  <For each={row.nodes1}>
+                                    {(run) => (
+                                      <text
+                                        fg={run.used ? theme.text.base : theme.text.muted}
+                                        bg={run.used ? trackColor : undefined}
+                                      >
+                                        {run.text}
+                                      </text>
+                                    )}
+                                  </For>
                                 </box>
                                 <box flexDirection="row" gap={0}>
                                   <text fg={theme.text.base}>{row.line2Before}</text>
-                                  <Show when={row.nodes2.length > 0}>
-                                    <text fg={theme.text.base} bg={trackColor}>
-                                      {row.nodes2}
-                                    </text>
-                                  </Show>
+                                  <For each={row.nodes2}>
+                                    {(run) => (
+                                      <text
+                                        fg={run.used ? theme.text.base : theme.text.muted}
+                                        bg={run.used ? trackColor : undefined}
+                                      >
+                                        {run.text}
+                                      </text>
+                                    )}
+                                  </For>
                                 </box>
                               </box>
                             )}

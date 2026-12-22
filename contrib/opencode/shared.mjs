@@ -214,7 +214,7 @@ export function scontrolCommand() {
 
 export function capacityCommand(partition) {
   safePartition(partition)
-  return loginShell(`sinfo -p ${partition} -h -N -o "%c"`)
+  return loginShell(`sinfo -p ${partition} -h -N -o "%N|%c"`)
 }
 
 // --------------------------------------------------------------------- parsing
@@ -296,12 +296,34 @@ export function parsePartitionList(text) {
   return [...names]
 }
 
+// Lines of "name|cpus" (the capacityCommand format), or bare cpus numbers in
+// older captures.  Returns the total capacity, the node count, and the node
+// names in the order the cluster lists them.
 export function parseNodeCpus(text) {
-  const numbers = String(text ?? "")
-    .split(/\s+/)
-    .map(Number)
-    .filter((n) => Number.isFinite(n) && n > 0)
-  return { capacity: numbers.reduce((a, b) => a + b, 0), nodes: numbers.length }
+  let capacity = 0
+  const nodeNames = []
+  let bareCount = 0
+  for (const rawLine of String(text ?? "").split("\n")) {
+    const line = rawLine.trim()
+    if (!line) continue
+    if (line.includes("|")) {
+      const [name, cpus] = line.split("|").map((cell) => cell.trim())
+      const n = Number(cpus)
+      if (Number.isFinite(n) && n > 0) {
+        capacity += n
+        if (name) nodeNames.push(name)
+      }
+    } else {
+      for (const token of line.split(/\s+/)) {
+        const n = Number(token)
+        if (Number.isFinite(n) && n > 0) {
+          capacity += n
+          bareCount += 1
+        }
+      }
+    }
+  }
+  return { capacity, nodes: nodeNames.length || bareCount, nodeNames }
 }
 
 // douwj01,douwj02,douwj03,douwj05 -> "douwj01–03,05"
@@ -503,6 +525,37 @@ export function nodeCells(compressed) {
     for (let n = start; n <= end; n++) out.push(String(n).padStart(2, "0").slice(-2))
   }
   return out.join("")
+}
+
+function splitCells(cells) {
+  const out = []
+  for (let i = 0; i < cells.length; i += 2) out.push(cells.slice(i, i + 2))
+  return out
+}
+
+// Partition node names + the compressed node list this job group uses ->
+// [{ cell, used }].  Without partition names (old snapshot), only the used
+// nodes are listed.  Cells are the two-digit node numbers in partition order.
+export function classifyNodes(partitionNames, usedCompressed) {
+  const used = new Set(splitCells(nodeCells(usedCompressed ?? "")))
+  if (!Array.isArray(partitionNames) || partitionNames.length === 0) {
+    return [...used].map((cell) => ({ cell, used: true }))
+  }
+  return partitionNames.map((name) => {
+    const cell = nodeCells(String(name)).slice(-2)
+    return { cell, used: used.has(cell) }
+  })
+}
+
+// Group adjacent cells with the same used flag into render runs.
+export function nodeRuns(cells) {
+  const runs = []
+  for (const { cell, used } of cells) {
+    const last = runs[runs.length - 1]
+    if (last && last.used === used) last.text += cell
+    else runs.push({ text: cell, used })
+  }
+  return runs
 }
 
 const SUBSCRIPT_DIGITS = "₀₁₂₃₄₅₆₇₈₉"
