@@ -101,12 +101,17 @@ export function parseConfig(config) {
   const doc = config?.oathpass ?? config ?? {}
   const profiles = doc.profiles && typeof doc.profiles === "object" ? doc.profiles : null
   const entries = []
+  const portsOf = (p) => {
+    if (!p || !Array.isArray(p.ports)) return []
+    return p.ports.map(Number).filter((n) => Number.isInteger(n) && n > 0)
+  }
   if (profiles) {
     for (const [name, p] of Object.entries(profiles)) {
-      if (p && typeof p === "object" && p.host && p.user) entries.push({ name, host: p.host, user: p.user })
+      if (p && typeof p === "object" && p.host && p.user)
+        entries.push({ name, host: p.host, user: p.user, ports: portsOf(p) })
     }
   } else if (doc.host && doc.user) {
-    entries.push({ name: "default", host: doc.host, user: doc.user })
+    entries.push({ name: "default", host: doc.host, user: doc.user, ports: portsOf(doc) })
   }
   const def = typeof doc.default === "string" ? doc.default : entries.length === 1 ? entries[0].name : null
   entries.sort((a, b) => (a.name === def ? -1 : b.name === def ? 1 : 0))

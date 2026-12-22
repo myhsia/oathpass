@@ -193,7 +193,11 @@ export default Plugin.define({
       const meta = snapshot?.campuses?.[campus]
       const partitions = meta?.partitions ?? []
       if (partitions.length === 0) {
-        context.ui.toast.show({ message: `No partitions known for ${campus} yet`, variant: "warning" })
+        const message =
+          meta && meta.status !== "ok"
+            ? `${campus} is disconnected — still trying to connect`
+            : `No partitions known for ${campus} yet`
+        context.ui.toast.show({ message, variant: "warning" })
         return
       }
       const picked = (await context.ui.dialog.select({

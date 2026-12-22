@@ -39,7 +39,7 @@ const exec = promisify(execFile)
 const home = homedir()
 const paths = panelPaths(home)
 
-type CampusDef = { name: string; host: string; user: string }
+type CampusDef = { name: string; host: string; user: string; ports?: number[] }
 
 type Runtime = {
   def: CampusDef
@@ -56,10 +56,12 @@ type Runtime = {
   lastPollAt: number | null
   failures: number
   nextConnectAt: number
+  lastPortError?: string
   logged: string
 }
 
 const runtimes = new Map<string, Runtime>()
+let previousSnapshot: any = null
 let stopped = false
 let generation = 0
 let wake: (() => void) | null = null
@@ -109,10 +111,11 @@ async function run(bin: string, args: string[], timeout = 20_000) {
       maxBuffer: 16 * 1024 * 1024,
       encoding: "utf8",
     })
-    return { ok: true as const, stdout, stderr: "" }
+    return { ok: true as const, code: 0, stdout, stderr: "" }
   } catch (error: any) {
     return {
       ok: false as const,
+      code: typeof error?.code === "number" ? error.code : 1,
       stdout: String(error?.stdout ?? ""),
       stderr: String(error?.stderr ?? error?.message ?? error),
     }
@@ -163,16 +166,68 @@ async function readRates(): Promise<any> {
   return readJson(paths.rates)
 }
 
-// `oathpass --profile NAME sockpath` returns the master socket, creating the
-// master only when none is alive (that is the one call that may spend an OTP).
-async function ensureSocket(c: Runtime): Promise<void> {
-  const result = await run(oathpassBin, ["--profile", c.def.name, "sockpath"], 60_000)
-  if (!result.ok) throw new Error(firstLine(result.stderr || result.stdout || "oathpass sockpath failed"))
-  const socket = result.stdout.trim().split("\n").filter(Boolean).pop() ?? ""
-  const match = /-(\d+)$/.exec(socket)
-  if (!socket || !match) throw new Error(`oathpass sockpath returned no socket (got ${JSON.stringify(socket)})`)
-  c.socket = socket
-  c.port = Number(match[1])
+// `oathpass --profile NAME --port P sockpath` returns the master socket on
+// that port, creating the master only when none is alive on it (that is the
+// one call that may spend an OTP).  Exit 3 means the port does not answer.
+async function connectPort(c: Runtime, port: number | null) {
+  const args = ["--profile", c.def.name]
+  if (port != null) args.push("--port", String(port))
+  args.push("sockpath")
+  const result = await run(oathpassBin, args, 60_000)
+  if (result.ok) {
+    const socket = result.stdout.trim().split("\n").filter(Boolean).pop() ?? ""
+    const match = /-(\d+)$/.exec(socket)
+    if (!socket || !match)
+      return { ok: false as const, unreachable: false, error: `oathpass sockpath returned no socket (got ${JSON.stringify(socket)})` }
+    c.socket = socket
+    c.port = Number(match[1])
+    return { ok: true as const }
+  }
+  const text = `${result.stderr}\n${result.stdout}`.trim()
+  const unreachable =
+    result.code === 3 || /does not answer|no login node answered/i.test(text)
+  return {
+    ok: false as const,
+    unreachable,
+    error: firstLine(text || "oathpass sockpath failed"),
+  }
+}
+
+// Try the last working port first, then the other configured ports, and stay
+// on whichever answers first.  An unreachable port costs only a TCP probe
+// (exit 3, no OTP); an authentication failure stops the loop and starts the
+// OTP backoff instead of hammering every port.
+async function connect(c: Runtime) {
+  const candidates: Array<number | null> = []
+  if (c.port) candidates.push(c.port)
+  for (const port of c.def.ports ?? []) if (!candidates.includes(port)) candidates.push(port)
+  if (candidates.length === 0) candidates.push(null)
+
+  let lastError = "no login port reachable"
+  for (const port of candidates) {
+    const result = await connectPort(c, port)
+    if (result.ok) {
+      c.failures = 0
+      c.nextConnectAt = 0
+      return { ok: true as const }
+    }
+    lastError = result.error
+    if (!result.unreachable) {
+      c.socket = null
+      return { ok: false as const, auth: true, error: result.error }
+    }
+  }
+  c.socket = null
+  return { ok: false as const, auth: false, error: lastError }
+}
+
+async function closeMaster(c: Runtime): Promise<void> {
+  if (!c.socket || !c.port) return
+  await run(
+    sshBin,
+    ["-O", "exit", "-S", c.socket, "-p", String(c.port), `${c.def.user}@${c.def.host}`],
+    5_000,
+  )
 }
 
 async function masterAlive(c: Runtime): Promise<boolean> {
@@ -213,81 +268,119 @@ function logTransition(c: Runtime): void {
   else console.log(`[hpc-panel] ${c.def.name}: disconnected${c.error ? ` (${c.error})` : ""}`)
 }
 
+async function queryCampus(c: Runtime): Promise<void> {
+  const selection = parseSelection((await readText(paths.selection)) ?? "")
+  const defaults = parseDefaults((await readText(paths.defaults)) ?? "")
+  const rates = await readRates()
+  const partition = choosePartition(c.def.name, rates, selection, defaults)
+  if (!partition) throw new Error("no partition selected")
+  c.partition = partition
+
+  if (!c.partitions || Date.now() - c.partitionsAt > 600_000) {
+    const live = parsePartitionList(await remote(c, scontrolCommand()))
+    const known = knownPartitions(rates, c.def.name)
+    const merged = [...new Set([...live, ...known])].sort()
+    if (merged.length > 0) {
+      c.partitions = merged
+      c.partitionsAt = Date.now()
+    }
+  }
+
+  if (!c.capacity || c.capacity.partition !== partition || Date.now() - c.capacity.at > 600_000) {
+    const parsed = parseNodeCpus(await remote(c, capacityCommand(partition)))
+    if (parsed.capacity > 0) {
+      c.capacity = { partition, value: parsed.capacity, nodes: parsed.nodes, at: Date.now() }
+    }
+  }
+
+  const rows = parseSqueue(await remote(c, squeueCommand(partition)))
+  const rate = rateFor(rates, c.def.name, partition)
+  const summary = summarize(rows, c.capacity?.value ?? null, rate, Date.now())
+  c.last = { ...summary, partition, partitions: c.partitions ?? knownPartitions(rates, c.def.name) }
+  c.status = "ok"
+  c.error = null
+  c.lastOkAt = c.last.updatedAt
+  c.lastPollAt = Date.now()
+  logTransition(c)
+}
+
+function markDisconnected(c: Runtime, error: string): void {
+  c.status = "disconnected"
+  c.error = error
+  c.lastPollAt = Date.now()
+  logTransition(c)
+}
+
 async function pollCampus(c: Runtime): Promise<void> {
   const now = Date.now()
+  const previousPort = c.port
 
-  let alive = await masterAlive(c)
-  if (!alive) {
-    c.socket = null
-    c.port = null
-    if (now < c.nextConnectAt) {
-      c.status = "disconnected"
-      if (!c.error) c.error = "waiting to reconnect"
-      logTransition(c)
+  // Normal path: reuse the master on the current port; if the query fails the
+  // login node itself may be unhealthy (e.g. /soft not mounted), not just the
+  // connection — drop it and try the other configured ports.
+  if (c.socket && c.port && (await masterAlive(c))) {
+    try {
+      await queryCampus(c)
       return
+    } catch (error) {
+      await closeMaster(c)
+      c.socket = null
+      c.lastPortError = firstLine(error)
+    }
+  } else {
+    c.socket = null
+  }
+
+  if (now < c.nextConnectAt) {
+    markDisconnected(c, c.error ?? "waiting to reconnect")
+    return
+  }
+
+  const candidates: Array<number | null> = []
+  const add = (port: number | null) => {
+    if (port === null || !candidates.includes(port)) candidates.push(port)
+  }
+  add(previousPort ?? null)
+  for (const port of c.def.ports ?? []) add(port)
+  if (candidates.length === 0) candidates.push(null)
+  if (c.lastPortError && candidates[0] === previousPort && candidates.length > 1) {
+    // the port that just failed goes to the end of this attempt
+    candidates.push(candidates.shift() as number | null)
+  }
+
+  let lastError = c.lastPortError ?? c.error ?? "no login port reachable"
+  for (const port of candidates) {
+    if (port === null && c.def.ports?.length) continue
+    const result = await connectPort(c, port)
+    if (!result.ok) {
+      lastError = result.error
+      if (!result.unreachable) {
+        c.failures += 1
+        c.nextConnectAt = Date.now() + BACKOFF_MS[Math.min(c.failures - 1, BACKOFF_MS.length - 1)]
+        c.socket = null
+        c.port = previousPort
+        markDisconnected(c, result.error)
+        return
+      }
+      continue
     }
     try {
-      await ensureSocket(c)
+      await queryCampus(c)
       c.failures = 0
       c.nextConnectAt = 0
-    } catch (error) {
-      c.failures += 1
-      c.nextConnectAt = Date.now() + BACKOFF_MS[Math.min(c.failures - 1, BACKOFF_MS.length - 1)]
-      c.status = "disconnected"
-      c.error = firstLine(error)
-      c.lastPollAt = Date.now()
-      logTransition(c)
+      c.lastPortError = undefined
       return
-    }
-  }
-
-  try {
-    const selection = parseSelection((await readText(paths.selection)) ?? "")
-    const defaults = parseDefaults((await readText(paths.defaults)) ?? "")
-    const rates = await readRates()
-    const partition = choosePartition(c.def.name, rates, selection, defaults)
-    if (!partition) throw new Error("no partition selected")
-    c.partition = partition
-
-    if (!c.partitions || Date.now() - c.partitionsAt > 600_000) {
-      const live = parsePartitionList(await remote(c, scontrolCommand()))
-      const known = knownPartitions(rates, c.def.name)
-      const merged = [...new Set([...live, ...known])].sort()
-      if (merged.length > 0) {
-        c.partitions = merged
-        c.partitionsAt = Date.now()
-      }
-    }
-
-    if (!c.capacity || c.capacity.partition !== partition || Date.now() - c.capacity.at > 600_000) {
-      const parsed = parseNodeCpus(await remote(c, capacityCommand(partition)))
-      if (parsed.capacity > 0) {
-        c.capacity = { partition, value: parsed.capacity, nodes: parsed.nodes, at: Date.now() }
-      }
-    }
-
-    const rows = parseSqueue(await remote(c, squeueCommand(partition)))
-    const rate = rateFor(rates, c.def.name, partition)
-    const summary = summarize(rows, c.capacity?.value ?? null, rate, Date.now())
-    c.last = { ...summary, partition, partitions: c.partitions ?? knownPartitions(rates, c.def.name) }
-    c.status = "ok"
-    c.error = null
-    c.lastOkAt = c.last.updatedAt
-    c.lastPollAt = Date.now()
-    logTransition(c)
-  } catch (error) {
-    const still = await masterAlive(c)
-    if (!still) {
+    } catch (error) {
+      lastError = firstLine(error)
+      await closeMaster(c)
       c.socket = null
-      c.port = null
-      c.failures += 1
-      c.nextConnectAt = Date.now() + BACKOFF_MS[0]
     }
-    c.status = "disconnected"
-    c.error = firstLine(error)
-    c.lastPollAt = Date.now()
-    logTransition(c)
   }
+
+  c.port = previousPort
+  c.nextConnectAt = 0
+  c.failures = 0
+  markDisconnected(c, lastError)
 }
 
 function campusSnapshot(c: Runtime): any {
@@ -312,6 +405,7 @@ function campusSnapshot(c: Runtime): any {
     partition: c.partition ?? base.partition ?? null,
     partitions: c.partitions ?? base.partitions ?? [],
     nodes: c.capacity?.nodes ?? null,
+    port: c.port,
     lastOkAt: c.lastOkAt,
     lastPollAt: c.lastPollAt,
   }
@@ -340,6 +434,20 @@ function reconcile(campuses: CampusDef[]): Runtime[] {
         failures: 0,
         nextConnectAt: 0,
         logged: "",
+      }
+      const prior = previousSnapshot?.campuses?.[def.name]
+      if (prior && typeof prior === "object") {
+        runtime.last = prior
+        runtime.partition = typeof prior.partition === "string" ? prior.partition : null
+        runtime.partitions = Array.isArray(prior.partitions) ? prior.partitions : null
+        const priorPort = Number(prior.port)
+        runtime.port = Number.isInteger(priorPort) && priorPort > 0 ? priorPort : null
+        runtime.capacity =
+          typeof prior.capacity === "number"
+            ? { partition: prior.partition ?? "", value: prior.capacity, nodes: prior.nodes ?? 0, at: 0 }
+            : null
+        runtime.lastOkAt = typeof prior.lastOkAt === "number" ? prior.lastOkAt : null
+        runtime.lastPollAt = typeof prior.lastPollAt === "number" ? prior.lastPollAt : null
       }
       runtimes.set(def.name, runtime)
     } else {
@@ -447,6 +555,7 @@ export default Plugin.define({
     } catch {
       oathpassBin = "oathpass"
     }
+    previousSnapshot = await readJson(paths.cache)
     void startLoop(myGeneration)
     return () => {
       if (generation !== myGeneration) return

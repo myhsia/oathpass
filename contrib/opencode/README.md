@@ -74,11 +74,17 @@ existing, authenticated connection, with no login, no OTP and no port probe.
 The TUI never runs ssh; it only reads the snapshot the server writes
 (`~/.cache/opencode/hpc-usage.json`) every 2 s.
 
-If the master dies, `BatchMode=yes` makes ssh fail instead of prompting; the
-panel shows one `disconnected — last snapshot HH:MM` line and reopening the
-master (the only action that spends an OTP) waits for the backoff 5 → 15 → 30
-minutes, or an explicit **HPC: refresh usage**. The `hpc-refresh` file wakes the
-poller at once when the TUI changes the partition.
+The campus profile may list several equivalent login ports. The working port is
+remembered and tried first; if its master dies **or its login node answers but
+the query fails** (for example Slurm not on `PATH` on that node), the plugin
+rotates through the other configured ports until one works and then stays on
+that port. An unreachable port costs only a TCP probe (no OTP); an
+authentication failure stops the rotation and starts the 5 → 15 → 30 minute
+backoff, so failover can never become an OTP retry loop. While every port is
+unreachable the panel shows the single `disconnected — last snapshot HH:MM`
+line, keeps the last snapshot and partition list, and tries again on the next
+30 s poll. The `hpc-refresh` file wakes the poller at once when the TUI changes
+the partition.
 
 ## Choosing a partition
 

@@ -35,18 +35,19 @@ check("parseConfig: default campus first, flag order otherwise", () => {
     oathpass: {
       default: "Yungu",
       profiles: {
-        Yunqi: { host: "172.16.78.132", user: "xiamingyu" },
-        Yungu: { host: "10.28.1.66", user: "xiamingyu" },
+        Yunqi: { host: "172.16.78.132", user: "xiamingyu", ports: ["10011", 10013] },
+        Yungu: { host: "10.28.1.66", user: "xiamingyu", ports: [10002] },
       },
     },
   })
   assert.equal(cfg.defaultCampus, "Yungu")
   assert.deepEqual(cfg.campuses.map((c) => c.name), ["Yungu", "Yunqi"])
+  assert.deepEqual(cfg.campuses.map((c) => c.ports), [[10002], [10011, 10013]])
 })
 
 check("parseConfig: legacy flat config is one campus", () => {
   const cfg = parseConfig({ oathpass: { host: "h", user: "u" } })
-  assert.deepEqual(cfg.campuses, [{ name: "default", host: "h", user: "u" }])
+  assert.deepEqual(cfg.campuses, [{ name: "default", host: "h", user: "u", ports: [] }])
   assert.equal(cfg.defaultCampus, "default")
 })
 
