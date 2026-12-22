@@ -2,8 +2,8 @@
 //   BUN_BE_BUN=1 opencode contrib/opencode/test.mjs
 import assert from "node:assert/strict"
 import {
-  BACKOFF_MS, BAR_CELLS, BLOCKS, POLL_MS, SQUEUE_FORMAT,
-  capacityCommand, choosePartition, classifyNodes, compressNodes, countBadge, displayWidth, fitDisplay, formatCompactTime, formatCost, formatElapsed, nodeCells, nodeRuns,
+  BACKOFF_MS, BAR_CELLS, BLOCKS, POLL_MS, SQUEUE_FORMAT, TIME_PART_WIDTH,
+  capacityCommand, choosePartition, classifyNodes, compressNodes, countBadge, displayWidth, fitDisplay, formatCompactTime, formatCost, formatElapsed, formatLimitToken, formatTimeToken, nodeCells, nodeRuns,
   formatLimit, knownPartitions, loginShell, panelPaths, parseConfig, parseDefaults,
   parseElapsed, parseNodeCpus, parsePartitionList, parseSelection, parseSqueue,
   mixColor, rateFor, resolveAlias, safePartition, shellQuote, shortQos, splitBar, squeueCommand, scontrolCommand, summarize,
@@ -280,6 +280,27 @@ check("formatCompactTime", () => {
   assert.equal(formatCompactTime(23.1 * 86400), "23₁d")
   assert.equal(formatCompactTime(24 * 3600), "1₀d")
   assert.equal(formatCompactTime(120 * 3600), "5₀d")
+})
+
+check("formatTimeToken / formatLimitToken", () => {
+  // elapsed right-aligned, limit left-aligned: 4 + "/" + 4, slash at column 5
+  assert.equal(formatTimeToken(45 * 60, null), " 45m/∞   ")
+  assert.equal(formatTimeToken(12.1 * 3600, 5.5 * 3600), "12₁h/5₅h ")
+  assert.equal(formatTimeToken(10.5 * 3600, 8 * 3600), "10₅h/8₀h ")
+  assert.equal(formatTimeToken(null, 23.1 * 86400), "   ∞/23₁d")
+  for (const [elapsed, limit] of [
+    [45 * 60, null],
+    [12.1 * 3600, 5.5 * 3600],
+    [10.5 * 3600, 8 * 3600],
+    [null, 24 * 3600],
+  ]) {
+    const token = formatTimeToken(elapsed, limit)
+    assert.equal(token.indexOf("/"), TIME_PART_WIDTH, "slash must sit in one column")
+    assert.equal(displayWidth(token), 9)
+  }
+  // queued rows have no elapsed side; their limit starts where a running limit starts
+  assert.equal(formatLimitToken(8 * 3600), "     8₀h ")
+  assert.equal(formatLimitToken(8 * 3600).indexOf("8"), TIME_PART_WIDTH + 1)
 })
 
 check("classifyNodes / nodeRuns", () => {

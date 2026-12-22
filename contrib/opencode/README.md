@@ -28,10 +28,13 @@ shadow track (`background.raised.high`), the partition's unoccupied cells are
 faded (`theme.text.muted`); when more than 8 remain for line 2 they end with
 `…`. Time: under 1 h integer minutes (`45m`),
 under 1 d one-decimal hours with a subscript tenth (`12₁h`), otherwise
-one-decimal days (`23₁d`); `∞` is unlimited. Pending groups use line 1 count /
-owner / QoS / cores / reason and line 2 script / limit / `queued`. The count
-badge sits in the 2-column indent left of the owner (`×N`, or superscript
-digits `³⁵` for two digits).
+one-decimal days (`23₁d`); `∞` is unlimited. The time token is 4 + `/` + 4
+columns: the elapsed part is right-aligned and the limit left-aligned, so the
+`/` sits in the same column on every row. Pending groups use line 1 count /
+owner / QoS / cores / reason and line 2 script / limit / `queued`; the limit is
+padded on the left so it starts in the column where a running row's limit
+starts. The count badge sits in the 2-column indent left of the owner (`×N`, or
+superscript digits `³⁵` for two digits).
 
 ## What it needs
 

@@ -579,6 +579,23 @@ export function formatCompactTime(seconds) {
   return decimalUnit(Math.round((secs / 86400) * 10), "d")
 }
 
+// The `elapsed/limit` pair with the slash in a fixed column: the elapsed part
+// is right-aligned in TIME_PART_WIDTH columns and the limit left-aligned in the
+// same width, so every row puts "/" at column TIME_PART_WIDTH + 1 ("xxxx/xxxx").
+export const TIME_PART_WIDTH = 4
+
+export function formatTimeToken(elapsedSeconds, limitSeconds) {
+  const elapsed = formatCompactTime(elapsedSeconds).padStart(TIME_PART_WIDTH)
+  const limit = formatCompactTime(limitSeconds).padEnd(TIME_PART_WIDTH)
+  return `${elapsed}/${limit}`
+}
+
+// Pending groups have no elapsed side: the limit starts where a running limit
+// starts, leaving the elapsed half blank.
+export function formatLimitToken(limitSeconds) {
+  return " ".repeat(TIME_PART_WIDTH + 1) + formatCompactTime(limitSeconds).padEnd(TIME_PART_WIDTH)
+}
+
 // Short QoS label for the narrow sidebar: normal -> N, huge -> H, hmem -> M;
 // other names use their word initials (gpu-huge -> GH); slash-joined mixed
 // values map part by part.

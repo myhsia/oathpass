@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
 import {
-  BAR_CELLS, BLOCKS, classifyNodes, countBadge, fitDisplay, formatCompactTime, mixColor, nodeRuns, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
+  BAR_CELLS, BLOCKS, classifyNodes, countBadge, fitDisplay, formatLimitToken, formatTimeToken, mixColor, nodeRuns, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
 } from "./shared.mjs"
 
 const paths = panelPaths(homedir())
@@ -119,7 +119,7 @@ function limitText(limit: string): string {
 // line up in the narrow sidebar.
 const OWNER_COLS = 8
 const CORES_WIDTH = 5
-const TIME_WIDTH = 9
+const TIME_WIDTH = 9 // 4 + "/" + 4: formatTimeToken keeps the slash in one column
 const CELLS_PER_LINE = 8 // two-digit node cells per line (16 columns)
 
 function layoutRunning(
@@ -133,7 +133,7 @@ function layoutRunning(
   const names = groups.map((g) => fitDisplay(g.name, 8))
   const counts = groups.map((g) => countBadge(g.count))
   const times = groups.map(
-    (g) => `${formatCompactTime(g.elapsedSeconds ?? null)}/${formatCompactTime(g.limitSeconds ?? null)}`,
+    (g) => formatTimeToken(g.elapsedSeconds ?? null, g.limitSeconds ?? null),
   )
   return groups.map((_, i) => {
     const cells = classifyNodes(partitionNodes, groups[i].nodes ?? "")
@@ -166,7 +166,7 @@ function layoutPending(groups: CampusSnapshot["pendingGroups"], aliases: Record<
   const reasons = groups.map((g) => g.reason ?? "")
   const names = groups.map((g) => fitDisplay(g.name, 8))
   const counts = groups.map((g) => countBadge(g.count))
-  const times = groups.map((g) => formatCompactTime(g.limitSeconds ?? null))
+  const times = groups.map((g) => formatLimitToken(g.limitSeconds ?? null))
   return groups.map((_, i) => ({
     count: counts[i],
     before: `${users[i]} `,
