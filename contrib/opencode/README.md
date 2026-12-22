@@ -7,7 +7,7 @@ name (QoS, name, time limit, elapsed, cores, nodes, cost spent so far), the
 queued jobs with their reason, and a cost line.
 
 ```
-HPC                      last poll 10s ago
+HPC                      last poll 10s ago ↻
   ▾ Yungu·douwj▾   30% ██▍      96/320
     xiamingyu  huge   16c douwj11
     run_A42.sh ×2  7m  2h00m ¥0.00
@@ -62,6 +62,9 @@ The first column is the job owner.  If a local, untracked file
 fall back to the HPC username.  The column is exactly 8 terminal columns wide
 (at most four CJK characters; longer entries are truncated with `…`).  The file
 is machine-local — like the key — and is not part of the repository.
+
+Clicking the `↻` at the right of the `last poll … ago` timestamp asks for an
+immediate poll (the same thing as the palette command **HPC: refresh usage**).
 
 ## How the connection is kept — and why it is cheap
 

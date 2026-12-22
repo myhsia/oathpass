@@ -314,6 +314,9 @@ export default Plugin.define({
             <text fg={theme.text.muted}>
               {sinceLastPoll() == null ? "last poll —" : `last poll ${sinceLastPoll()}s ago`}
             </text>
+            <text fg={theme.text.muted} onMouseUp={() => void touchRefresh()}>
+              ↻
+            </text>
           </box>
 
           <Show
