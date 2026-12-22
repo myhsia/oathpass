@@ -191,12 +191,17 @@ check("summarize: occupancy, grouping, pending, cost", () => {
 
 check("splitBar and formatCost", () => {
   assert.equal(BLOCKS.length, 9)
-  assert.deepEqual(splitBar(97), { filled: "███████▊", empty: "" })
-  assert.deepEqual(splitBar(100), { filled: "████████", empty: "" })
-  assert.deepEqual(splitBar(50), { filled: "████", empty: "░░░░" })
-  assert.deepEqual(splitBar(5), { filled: "▍", empty: "░░░░░░░" })
-  assert.deepEqual(splitBar(0), { filled: "", empty: "░░░░░░░░" })
-  assert.deepEqual(splitBar(null), { filled: "", empty: "░░░░░░░░" })
+  assert.deepEqual(splitBar(97), { full: "███████", partial: "▊", filled: "███████▊", emptyCells: 0 })
+  assert.deepEqual(splitBar(100), { full: "████████", partial: "", filled: "████████", emptyCells: 0 })
+  assert.deepEqual(splitBar(50), { full: "████", partial: "", filled: "████", emptyCells: 4 })
+  assert.deepEqual(splitBar(5), { full: "", partial: "▍", filled: "▍", emptyCells: 7 })
+  assert.equal(splitBar(0).filled, "")
+  assert.equal(splitBar(0).emptyCells, 8)
+  assert.equal(splitBar(null).emptyCells, 8)
+  for (const pct of [0, 1, 5, 10, 13, 50, 97, 99, 100]) {
+    const bar = splitBar(pct)
+    assert.equal(bar.filled.length + bar.emptyCells, 8)
+  }
   assert.equal(formatCost(0), "¥0.00")
   assert.equal(formatCost(null), "unknown")
   assert.equal(formatCost(1.5), "¥1.50")
