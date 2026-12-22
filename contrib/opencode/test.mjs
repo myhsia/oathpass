@@ -229,6 +229,8 @@ check("display width, fitting and aliases", () => {
   assert.equal(fitDisplay("五个汉字名", 8), "五个汉… ")
   assert.equal(displayWidth(fitDisplay("五个汉字名", 8)), 8)
   assert.equal(fitDisplay("ab", 8), "ab      ")
+  assert.equal(fitDisplay("run_A-base_line_46.s", 10), "run_A-bas…")
+  assert.equal(displayWidth(fitDisplay("run_A-base_line_46.s", 10)), 10)
   const names = { xiamingyu: "夏明宇", anfeng: "安丰", vahid: "  " }
   assert.equal(resolveAlias(names, "xiamingyu"), "夏明宇")
   assert.equal(resolveAlias(names, "anfeng"), "安丰")

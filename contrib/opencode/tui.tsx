@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
 import {
-  BAR_CELLS, BLOCKS, countBadge, fitDisplay, formatCost, mixColor, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
+  BAR_CELLS, BLOCKS, countBadge, fitDisplay, mixColor, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
 } from "./shared.mjs"
 
 const paths = panelPaths(homedir())
@@ -118,19 +118,16 @@ function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string,
   const qoses = groups.map((g) => shortQos(g.qos ?? ""))
   const cores = groups.map((g) => `${g.cores}c`)
   const nodes = groups.map((g) => g.nodes ?? "")
-  const names = groups.map((g) => g.name)
+  const names = groups.map((g) => fitDisplay(g.name, 10))
   const counts = groups.map((g) => countBadge(g.count))
   const elapsed = groups.map((g) => g.elapsed ?? "?")
   const limits = groups.map((g) => limitText(g.limit))
-  const costs = groups.map((g) => formatCost(g.cost))
   const width = {
     qos: maxLen(qoses),
     cores: maxLen(cores),
     nodes: maxLen(nodes),
-    name: maxLen(names),
     elapsed: maxLen(elapsed),
     limit: maxLen(limits),
-    cost: maxLen(costs),
   }
   return groups.map((_, i) => ({
     count: counts[i],
@@ -138,7 +135,7 @@ function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string,
     qos: qoses[i].padEnd(width.qos),
     rawQos: qoses[i],
     after: ` ${cores[i].padStart(width.cores)} ${nodes[i].padEnd(width.nodes)}`.trimEnd(),
-    line2: [names[i].padEnd(width.name), elapsed[i].padStart(width.elapsed), limits[i].padEnd(width.limit), costs[i].padStart(width.cost)]
+    line2: [names[i], elapsed[i].padStart(width.elapsed), limits[i].padEnd(width.limit)]
       .join(" ")
       .trimEnd(),
   }))
@@ -149,14 +146,13 @@ function layoutPending(groups: CampusSnapshot["pendingGroups"], aliases: Record<
   const qoses = groups.map((g) => shortQos(g.qos ?? ""))
   const cores = groups.map((g) => `${g.cores}c`)
   const reasons = groups.map((g) => g.reason ?? "")
-  const names = groups.map((g) => g.name)
+  const names = groups.map((g) => fitDisplay(g.name, 10))
   const counts = groups.map((g) => countBadge(g.count))
   const limits = groups.map((g) => limitText(g.limit))
   const width = {
     qos: maxLen(qoses),
     cores: maxLen(cores),
     reason: maxLen(reasons),
-    name: maxLen(names),
     limit: maxLen(limits),
   }
   return groups.map((_, i) => ({
@@ -165,7 +161,7 @@ function layoutPending(groups: CampusSnapshot["pendingGroups"], aliases: Record<
     qos: qoses[i].padEnd(width.qos),
     rawQos: qoses[i],
     after: ` ${cores[i].padStart(width.cores)} ${reasons[i].padEnd(width.reason)}`.trimEnd(),
-    line2: [names[i].padEnd(width.name), limits[i].padEnd(width.limit), "queued"].join(" ").trimEnd(),
+    line2: [names[i], limits[i].padEnd(width.limit), "queued"].join(" ").trimEnd(),
   }))
 }
 
@@ -437,17 +433,6 @@ export default Plugin.define({
                             </text>
                           </Show>
 
-                          <text fg={theme.text.muted}>
-                            {`cost  ${meta.runningCores}c × ${
-                              meta.rate == null
-                                ? "unknown rate"
-                                : meta.rate === 0
-                                  ? "free"
-                                  : `¥${meta.rate.toFixed(3)}/c-h`
-                            }  =  ${formatCost(meta.cost)}${
-                              meta.pendingCount > 0 ? `  ·  ${meta.pendingCount} queued` : ""
-                            }`}
-                          </text>
                         </box>
                       </Show>
                     </box>

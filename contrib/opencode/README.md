@@ -3,26 +3,22 @@
 An optional OpenCode plugin (server + TUI parts) that adds an **HPC** section to
 the session sidebar: per campus, the occupancy of the selected partition (cores
 allocated / capacity, with a cell-painted bar: full cells use the bar colour as background, the boundary cell blends the bar colour toward the shadow track, and empty cells use the shadow track — every cell is the same full height), the running jobs grouped by user and
-name (QoS, name, time limit, elapsed, cores, nodes, cost spent so far), the
-queued jobs with their reason, and a cost line.
+name (count, owner, QoS, cores, nodes, script, elapsed, time limit), and the
+queued jobs with their reason.
 
 ```
 HPC                      last poll 10s ago ↻
   ▾ Yungu·douwj▾   30% ██▍      96/320
     ×2 xiamingyu H     16c douwj11
-       run_A42.sh  7m  2h00m ¥0.00
-    cost  32c × free  =  ¥0.00
+       run_A42.sh  7m  2h00m
   ▾ Yunqi·douwj▾   13% █        80/640
        anfeng     N     30c douwj01,03–04
-       MATLAB_Job 4d21h   ∞  ¥0.00
+       MATLAB_Job 4d21h   ∞
        ³⁵ 韩嘉月  H    560c douwj01–10
-       F_A10_800 5h26m  ∞  ¥0.00
-    cost  33c × free  =  ¥0.00  ·  5 queued
+       F_A10_800 5h26m  ∞
 ```
 
-Each running group is two aligned lines: **line 1** count badge / user / QoS / cores / nodes (`H` = huge in amber, `N` = normal in green; others are initials), **line 2** script (job name) / elapsed / time limit (`∞` = unlimited) / spent cost.  The count badge sits in the 2-column indent left of the owner column — the owner column does not move — with `×N` for a single digit and superscript digits (`³⁵`) for two digits.  Pending groups use line 1 count badge / user / QoS / cores / reason and line 2 script / limit / `queued`.
-Columns are padded to the widest entry among the displayed groups so they line
-up in the narrow sidebar; node ranges compress their prefix (`douwj01,03–04`).
+Each running group is two aligned lines: **line 1** count badge / user / QoS / cores / nodes (`H` = huge in amber, `N` = normal in green; others are initials), **line 2** script (job name, truncated to 10 columns with `…` when longer) / elapsed / time limit (`∞` = unlimited).  The count badge sits in the 2-column indent left of the owner column — the owner column does not move — with `×N` for a single digit and superscript digits (`³⁵`) for two digits.  Pending groups use line 1 count badge / user / QoS / cores / reason and line 2 script / limit / `queued`.  Columns are padded to the widest entry among the displayed groups so they line up in the narrow sidebar; node ranges compress their prefix (`douwj01,03–04`).
 
 ## What it needs
 
@@ -92,16 +88,8 @@ from `scontrol show partition` merged with the local rates file, so any
 partition the cluster has is selectable. The choice is remembered in the TUI's
 storage (`hpc.partitions`) and written to
 `~/.cache/opencode/hpc-selection.json`, which the server reads on its next
-cycle. The whole HPC section collapses on the header click, and each campus
-subsection on its arrow; both states persist (`hpc.view`).
-
-## Cost
-
-Per running job: `cores × rate × ceil(elapsed hours)` (Slurm bills allocated
-cores per started hour); the campus total is the sum. `¥0.00` when the rate is
-zero (the group's free `douwj`), `unknown` when the partition has no rate in
-`hpc-rates.json`. Queued jobs show no cost until they run. Rates come from
-`hpc-rates.json`; nothing is compiled in.
+cycle. The HPC header is always open; each campus subsection collapses on its
+arrow and remembers its state (`hpc.view.collapsed`).
 
 ## Layout and tests
 
