@@ -9,25 +9,25 @@ queued jobs with their reason, and a cost line.
 ```
 HPC
   ▾ Yungu·douwj▾   10% ░░░░░░░░  32/320
-    run_A42.sh 16c douwj11 ¥0.00
-    xiamingyu huge 7m 2h00m
+    xiamingyu  huge   16c douwj11
+    run_A42.sh ×2  7m  2h00m ¥0.00
     cost  32c × free  =  ¥0.00  ·  last poll 10s ago
-  ▾ Yunqi·douwj▾   13% █░░░░░░░  80/640
-    x565_5k_A1B 48c douwj01,03–04 ¥0.00
-    shaoyiran ×6 normal 1h13m 8h00m
-    MATLAB_Job  30c douwj01,03–04 ¥0.00
-    anfeng ×30   normal 4d21h ∞
-    x565_5k_sumA1B 1c (Dependency)
-    shaoyiran normal 4h00m queued
-    cost  80c × free  =  ¥0.00  ·  6 queued  ·  last poll 10s ago
+  ▾ Yunqi·douwj▾    5% ░░░░░░░░  33/640
+    anfeng     normal 30c douwj01,03–04
+    MATLAB_Job ×30  4d21h    ∞  ¥0.00
+    liuyunhao  huge    2c douwj04
+    SuperIsing ×2   3h04m    ∞  ¥0.00
+    hanjiayue  huge    1c (Dependency)
+    C_09_A10_W160    ∞  queued
+    cost  33c × free  =  ¥0.00  ·  5 queued  ·  last poll 10s ago
 ```
 
-Each running group is two aligned lines: name / cores / nodes / spent cost, then
-user × count / QoS / elapsed / time limit (`∞` = unlimited).  Pending groups use
-the same two-line block: name / cores / reason, then user × count / QoS / limit /
-`queued`.  Columns are padded to the widest entry among the displayed groups so
-they line up in the narrow sidebar; node ranges compress their prefix
-(`douwj01,03–04`).
+Each running group is two aligned lines: **line 1** user / QoS / cores / nodes,
+**line 2** script (job name, with `×N` if it groups an array or repeated name) /
+elapsed / time limit (`∞` = unlimited) / spent cost.  Pending groups use
+line 1 user / QoS / cores / reason and line 2 script / limit / `queued`.
+Columns are padded to the widest entry among the displayed groups so they line
+up in the narrow sidebar; node ranges compress their prefix (`douwj01,03–04`).
 
 ## What it needs
 

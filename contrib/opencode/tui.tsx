@@ -97,56 +97,63 @@ function limitText(limit: string): string {
   return limit === "UNLIMITED" ? "∞" : limit
 }
 
-// Two aligned lines per group: columns are padded and aligned to the widest
-// entry among the groups shown, so the sidebar (about 35 columns) stays tidy.
+function nameWithCount(group: { name: string; count: number }): string {
+  return group.count > 1 ? `${group.name} ×${group.count}` : group.name
+}
+
+// Two aligned lines per group.  Line 1 is who runs what on which nodes (user,
+// qos, cores, nodes); line 2 is the script/job name, elapsed, limit and spent
+// cost.  Columns are padded to the widest entry among the groups shown, so they
+// line up in the narrow sidebar.
 function layoutRunning(groups: CampusSnapshot["groups"]) {
-  const names = groups.map((g) => g.name)
+  const users = groups.map((g) => g.user)
+  const qoses = groups.map((g) => g.qos ?? "")
   const cores = groups.map((g) => `${g.cores}c`)
   const nodes = groups.map((g) => g.nodes ?? "")
-  const costs = groups.map((g) => formatCost(g.cost))
-  const users = groups.map((g) => joinedUser(g.user, g.count))
-  const qoses = groups.map((g) => g.qos ?? "")
+  const names = groups.map(nameWithCount)
   const elapsed = groups.map((g) => g.elapsed ?? "?")
   const limits = groups.map((g) => limitText(g.limit))
+  const costs = groups.map((g) => formatCost(g.cost))
   const width = {
-    name: maxLen(names),
-    cores: maxLen(cores),
-    nodes: maxLen(nodes),
-    cost: maxLen(costs),
     user: maxLen(users),
     qos: maxLen(qoses),
+    cores: maxLen(cores),
+    nodes: maxLen(nodes),
+    name: maxLen(names),
     elapsed: maxLen(elapsed),
     limit: maxLen(limits),
+    cost: maxLen(costs),
   }
   return groups.map((_, i) => ({
-    line1: [names[i].padEnd(width.name), cores[i].padStart(width.cores), nodes[i].padEnd(width.nodes), costs[i].padStart(width.cost)]
+    line1: [users[i].padEnd(width.user), qoses[i].padEnd(width.qos), cores[i].padStart(width.cores), nodes[i].padEnd(width.nodes)]
       .join(" ")
       .trimEnd(),
-    line2: [users[i].padEnd(width.user), qoses[i].padEnd(width.qos), elapsed[i].padStart(width.elapsed), limits[i].padEnd(width.limit)]
+    line2: [names[i].padEnd(width.name), elapsed[i].padStart(width.elapsed), limits[i].padEnd(width.limit), costs[i].padStart(width.cost)]
       .join(" ")
       .trimEnd(),
   }))
 }
 
 function layoutPending(groups: CampusSnapshot["pendingGroups"]) {
-  const names = groups.map((g) => g.name)
+  const users = groups.map((g) => g.user)
+  const qoses = groups.map((g) => g.qos ?? "")
   const cores = groups.map((g) => `${g.cores}c`)
   const reasons = groups.map((g) => g.reason ?? "")
-  const users = groups.map((g) => joinedUser(g.user, g.count))
-  const qoses = groups.map((g) => g.qos ?? "")
+  const names = groups.map(nameWithCount)
   const limits = groups.map((g) => limitText(g.limit))
   const width = {
-    name: maxLen(names),
-    cores: maxLen(cores),
     user: maxLen(users),
     qos: maxLen(qoses),
+    cores: maxLen(cores),
+    reason: maxLen(reasons),
+    name: maxLen(names),
     limit: maxLen(limits),
   }
   return groups.map((_, i) => ({
-    line1: [names[i].padEnd(width.name), cores[i].padStart(width.cores), reasons[i]].join(" ").trimEnd(),
-    line2: [users[i].padEnd(width.user), qoses[i].padEnd(width.qos), limits[i].padEnd(width.limit), "queued"]
+    line1: [users[i].padEnd(width.user), qoses[i].padEnd(width.qos), cores[i].padStart(width.cores), reasons[i].padEnd(width.reason)]
       .join(" ")
       .trimEnd(),
+    line2: [names[i].padEnd(width.name), limits[i].padEnd(width.limit), "queued"].join(" ").trimEnd(),
   }))
 }
 
