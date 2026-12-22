@@ -315,9 +315,12 @@ export default Plugin.define({
                             {`${meta.percent == null ? "?" : meta.percent}%`}
                           </text>
                         </box>
-                        <box flexDirection="row" width={BAR_CELLS} flexShrink={0}>
+                        <box flexDirection="row" gap={0} width={BAR_CELLS} flexShrink={0}>
                           <Show when={bar().filled.length > 0}>
                             <text fg={barColor()}>{bar().filled}</text>
+                          </Show>
+                          <Show when={bar().empty.length > 0}>
+                            <text fg={theme.text.muted}>{bar().empty}</text>
                           </Show>
                         </box>
                         <text fg={theme.text.muted}>

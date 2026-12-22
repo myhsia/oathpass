@@ -369,7 +369,7 @@ export function splitBar(percent, cells = BAR_CELLS) {
   const full = Math.floor(eighths / 8)
   const remainder = eighths % 8
   const filled = "█".repeat(full) + (remainder ? BLOCKS[remainder] : "")
-  return { filled, empty: " ".repeat(cells - full - (remainder ? 1 : 0)) }
+  return { filled, empty: "░".repeat(cells - full - (remainder ? 1 : 0)) }
 }
 
 export function formatCost(value) {
