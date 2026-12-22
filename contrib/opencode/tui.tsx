@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
 import {
-  BAR_CELLS, BLOCKS, fitDisplay, formatCost, mixColor, panelPaths, parseSelection, resolveAlias, splitBar,
+  BAR_CELLS, BLOCKS, fitDisplay, formatCost, mixColor, panelPaths, parseSelection, resolveAlias, shortQos, splitBar,
 } from "./shared.mjs"
 
 const paths = panelPaths(homedir())
@@ -119,7 +119,7 @@ function nameWithCount(group: { name: string; count: number }): string {
 // line up in the narrow sidebar.
 function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string, string>) {
   const users = groups.map((g) => fitDisplay(resolveAlias(aliases, g.user), 8))
-  const qoses = groups.map((g) => g.qos ?? "")
+  const qoses = groups.map((g) => shortQos(g.qos ?? ""))
   const cores = groups.map((g) => `${g.cores}c`)
   const nodes = groups.map((g) => g.nodes ?? "")
   const names = groups.map(nameWithCount)
@@ -136,9 +136,10 @@ function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string,
     cost: maxLen(costs),
   }
   return groups.map((_, i) => ({
-    line1: [users[i], qoses[i].padEnd(width.qos), cores[i].padStart(width.cores), nodes[i].padEnd(width.nodes)]
-      .join(" ")
-      .trimEnd(),
+    before: `${users[i]} `,
+    qos: qoses[i].padEnd(width.qos),
+    rawQos: qoses[i],
+    after: ` ${cores[i].padStart(width.cores)} ${nodes[i].padEnd(width.nodes)}`.trimEnd(),
     line2: [names[i].padEnd(width.name), elapsed[i].padStart(width.elapsed), limits[i].padEnd(width.limit), costs[i].padStart(width.cost)]
       .join(" ")
       .trimEnd(),
@@ -147,7 +148,7 @@ function layoutRunning(groups: CampusSnapshot["groups"], aliases: Record<string,
 
 function layoutPending(groups: CampusSnapshot["pendingGroups"], aliases: Record<string, string>) {
   const users = groups.map((g) => fitDisplay(resolveAlias(aliases, g.user), 8))
-  const qoses = groups.map((g) => g.qos ?? "")
+  const qoses = groups.map((g) => shortQos(g.qos ?? ""))
   const cores = groups.map((g) => `${g.cores}c`)
   const reasons = groups.map((g) => g.reason ?? "")
   const names = groups.map(nameWithCount)
@@ -160,9 +161,10 @@ function layoutPending(groups: CampusSnapshot["pendingGroups"], aliases: Record<
     limit: maxLen(limits),
   }
   return groups.map((_, i) => ({
-    line1: [users[i], qoses[i].padEnd(width.qos), cores[i].padStart(width.cores), reasons[i].padEnd(width.reason)]
-      .join(" ")
-      .trimEnd(),
+    before: `${users[i]} `,
+    qos: qoses[i].padEnd(width.qos),
+    rawQos: qoses[i],
+    after: ` ${cores[i].padStart(width.cores)} ${reasons[i].padEnd(width.reason)}`.trimEnd(),
     line2: [names[i].padEnd(width.name), limits[i].padEnd(width.limit), "queued"].join(" ").trimEnd(),
   }))
 }
@@ -334,6 +336,11 @@ export default Plugin.define({
                     if (meta.percent >= 60) return theme.text.feedback.warning.base
                     return theme.text.feedback.success.base
                   }
+                  const qosColor = (qos: string) => {
+                    if (qos.includes("H")) return theme.text.feedback.warning.base
+                    if (qos.includes("N")) return theme.text.feedback.success.base
+                    return theme.text.base
+                  }
                   const boundaryBg = () => {
                     const b = bar()
                     if (!b.fraction) return null
@@ -390,7 +397,11 @@ export default Plugin.define({
                           <For each={shownRunning()}>
                             {(row) => (
                               <box flexDirection="column" marginBottom={1}>
-                                <text fg={theme.text.base}>{row.line1}</text>
+                                <box flexDirection="row" gap={0}>
+                                  <text fg={theme.text.base}>{row.before}</text>
+                                  <text fg={qosColor(row.rawQos)}>{row.qos}</text>
+                                  <text fg={theme.text.base}>{row.after}</text>
+                                </box>
                                 <text fg={theme.text.base}>{row.line2}</text>
                               </box>
                             )}
@@ -403,7 +414,11 @@ export default Plugin.define({
                           <For each={shownPending()}>
                             {(row) => (
                               <box flexDirection="column" marginBottom={1}>
-                                <text fg={theme.text.muted}>{row.line1}</text>
+                                <box flexDirection="row" gap={0}>
+                                  <text fg={theme.text.muted}>{row.before}</text>
+                                  <text fg={qosColor(row.rawQos)}>{row.qos}</text>
+                                  <text fg={theme.text.muted}>{row.after}</text>
+                                </box>
                                 <text fg={theme.text.muted}>{row.line2}</text>
                               </box>
                             )}

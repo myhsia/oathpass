@@ -9,20 +9,20 @@ queued jobs with their reason, and a cost line.
 ```
 HPC                      last poll 10s ago ↻
   ▾ Yungu·douwj▾   30% ██▍      96/320
-    xiamingyu  huge   16c douwj11
+    xiamingyu   H     16c douwj11
     run_A42.sh ×2  7m  2h00m ¥0.00
     cost  32c × free  =  ¥0.00
   ▾ Yunqi·douwj▾   13% █        80/640
-    anfeng     normal 30c douwj01,03–04
+    anfeng      N     30c douwj01,03–04
     MATLAB_Job ×30  4d21h    ∞  ¥0.00
-    liuyunhao  huge    2c douwj04
+    liuyunhao   H      2c douwj04
     SuperIsing ×2   3h04m    ∞  ¥0.00
-    hanjiayue  huge    1c (Dependency)
+    hanjiayue   H      1c (Dependency)
     C_09_A10_W160    ∞  queued
     cost  33c × free  =  ¥0.00  ·  5 queued
 ```
 
-Each running group is two aligned lines: **line 1** user / QoS / cores / nodes,
+Each running group is two aligned lines: **line 1** user / QoS / cores / nodes (`H` = huge in amber, `N` = normal in green; others are initials),
 **line 2** script (job name, with `×N` if it groups an array or repeated name) /
 elapsed / time limit (`∞` = unlimited) / spent cost.  Pending groups use
 line 1 user / QoS / cores / reason and line 2 script / limit / `queued`.

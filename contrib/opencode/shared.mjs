@@ -473,6 +473,29 @@ export function mixColor(a, b, t) {
   return "#" + out.map((v) => v.toString(16).padStart(2, "0")).join("")
 }
 
+// Short QoS label for the narrow sidebar: normal -> N, huge -> H, hmem -> M;
+// other names use their word initials (gpu-huge -> GH); slash-joined mixed
+// values map part by part.
+export function shortQos(qos) {
+  if (!qos) return "?"
+  return String(qos)
+    .split("/")
+    .map((part) => {
+      const value = part.trim()
+      if (!value) return "?"
+      if (value === "normal") return "N"
+      if (value === "huge") return "H"
+      if (value === "hmem") return "M"
+      const initials = value
+        .split(/[-_]/)
+        .filter(Boolean)
+        .map((word) => word[0].toUpperCase())
+        .join("")
+      return initials || "?"
+    })
+    .join("/")
+}
+
 export function formatCost(value) {
   if (value == null) return "unknown"
   return `¥${Number(value).toFixed(2)}`

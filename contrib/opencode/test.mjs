@@ -6,7 +6,7 @@ import {
   capacityCommand, choosePartition, compressNodes, displayWidth, fitDisplay, formatCost, formatElapsed,
   formatLimit, knownPartitions, loginShell, panelPaths, parseConfig, parseDefaults,
   parseElapsed, parseNodeCpus, parsePartitionList, parseSelection, parseSqueue,
-  mixColor, rateFor, resolveAlias, safePartition, shellQuote, splitBar, squeueCommand, scontrolCommand, summarize,
+  mixColor, rateFor, resolveAlias, safePartition, shellQuote, shortQos, splitBar, squeueCommand, scontrolCommand, summarize,
 } from "./shared.mjs"
 
 let passed = 0
@@ -235,6 +235,16 @@ check("display width, fitting and aliases", () => {
   assert.equal(resolveAlias(names, "someone"), "someone")
   assert.equal(resolveAlias(names, "vahid"), "vahid")
   assert.equal(resolveAlias(null, "xiamingyu"), "xiamingyu")
+})
+
+check("shortQos", () => {
+  assert.equal(shortQos("normal"), "N")
+  assert.equal(shortQos("huge"), "H")
+  assert.equal(shortQos("hmem"), "M")
+  assert.equal(shortQos("fast"), "F")
+  assert.equal(shortQos("gpu-huge"), "GH")
+  assert.equal(shortQos("normal/huge"), "N/H")
+  assert.equal(shortQos(""), "?")
 })
 
 console.log(`\n${passed} checks passed`)
